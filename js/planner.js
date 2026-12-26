@@ -4,9 +4,9 @@
 const LEVEL = ["Clear","Minor","Caution","Warning"];
 const LV_COL = ["#2e7d32","#c9a227","#e07b1a","#c0392b"], NODATA = "#a3aca7";
 const VEH = {
-  tow:    {label:"Tacoma + 23 ft trailer", trailer:true,  grade:[5,6,8],  costing:"truck"},
-  tacoma: {label:"Tacoma 4WD, no trailer", trailer:false, grade:[6,8,10], costing:"auto"},
-  tesla:  {label:"Tesla Model 3 (AWD)",    trailer:false, grade:[6,8,10], costing:"auto"},
+  tow:    {label:"Tacoma + 23 ft trailer", trailer:true,  grade:[5,6,8],  costing:"truck", range:200},
+  tacoma: {label:"Tacoma 4WD, no trailer", trailer:false, grade:[6,8,10], costing:"auto", range:250},
+  tesla:  {label:"Tesla Model 3 (AWD)",    trailer:false, grade:[6,8,10], costing:"auto", range:200, ev:true},
 };
 const WIND_STEPS = [25, 35, 45];           // mph gusts: annoyance and fuel / affects driving / slow down
 const H3 = 3600e3;
@@ -46,8 +46,9 @@ function buildModel(route, wx, veh){
     bins.push({a, b, mile, from:d[a]/M_PER_MI, to:d[b]/M_PER_MI, P:P[mid], z:zmax, grade:g, gl,
                head:bearing(P[a], P[b]), sec, wp, road:route.N[mid]||"", av});
   }
+  const sup = typeof applySupport === "function" ? applySupport(bins, route, veh) : null;
   const wxEnd = Math.min(...Object.values(wx.grids).map(gr => seriesEnd(gr.temperature)));
-  return {bins, wx, veh, wxEnd, per, baseSec: bins.reduce((x, b) => x + b.sec, 0)};
+  return {bins, wx, veh, wxEnd, per, sup, baseSec: bins.reduce((x, b) => x + b.sec, 0)};
 }
 
 function alertsAt(wx, wp, t){

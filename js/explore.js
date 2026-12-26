@@ -94,6 +94,7 @@ function setCursor(mile, from){
   const w = wxTxt(r); if (w.length) lines.push("Weather: " + w.join(", "));
   const wt = windTxt(r); if (wt) lines.push(wt);
   if (r.alerts && r.alerts.length) lines.push("NWS: " + uniq(r.alerts).join(", "));
+  if (b.sv) lines.push(supportTxt(b, mile));
   const lv = Math.max(r.cl, b.gl), why = tidy(r.why || []).filter(x => !/^NWS/.test(x));
   lines.push(`<span class="lv l${r.nodata ? -1 : lv}">${r.nodata ? "No data" : LEVEL[lv]}</span> ${why.join("; ")}`);
   tip.innerHTML = lines.map(x => `<div>${x}</div>`).join(""); tip.hidden = false;
@@ -148,6 +149,15 @@ function openDetail(mk){
       ${uniq(ok.flatMap(r => r.alerts || [])).map(a => `<li>NWS ${a}</li>`).join("")}
       <li>${tidy(ok.flatMap(r => r.why)).filter(x => !/^NWS/.test(x)).join("; ") || "No weather concerns"}</li></ul></section>`);
   } else h.push(`<section><h3>Weather</h3><p>Beyond the 7-day forecast.</p></section>`);
+  if (bs[0].sv) {
+    const gs = uniq(bs.map(b => b.sv.gap)).filter(g => g.len > m.sup.lim[0]), ev = m.veh.ev;
+    const stops = route.svc.pois.filter(p => p.off < 2.2 && p.mile >= mk.from - 5 && p.mile <= mk.to + 5 && p.kind !== "food");
+    h.push(`<section><h3>Support (gas, chargers, help)</h3><ul>
+      ${gs.map(g => `<li>${g.len.toFixed(0)} mi with no ${ev ? "fast charger" : "gas station"}: mile ${g.from.toFixed(0)} to ${g.to.toFixed(0)}</li>`).join("") || `<li>${ev ? "Fast chargers" : "Gas"} within ${m.sup.lim[0]} mi throughout</li>`}
+      <li>Nearest hospital: ${bs.reduce((a, b) => Math.max(a, b.sv.er), 0) === Infinity ? "none within 20 mi of the route" : `up to ${bs.reduce((a, b) => Math.max(a, b.sv.er), 0).toFixed(0)} mi away`}</li>
+      ${stops.slice(0, 6).map(p => `<li>${SVC_KIND[p.kind]} at mile ${p.mile.toFixed(0)}: ${p.name}${p.town ? ", " + p.town : ""}</li>`).join("")}
+      <li class="note">From OpenStreetMap; small stations can be missing and remote ones close early. Cell coverage comes later.</li></ul></section>`);
+  }
   h.push(`</div>`);
   // mile by mile
   h.push(`<details ${bs.length <= 25 ? "open" : ""}><summary>Mile by mile</summary><table class="mt"><tr><th>Mile</th><th>Time</th><th>Elev</th><th>Grade</th><th>Wind</th><th>Temp</th><th>Snow</th><th></th></tr>` +
@@ -211,3 +221,11 @@ function renderProfile(){
   cv.addEventListener("pointerleave", () => { if (!drag && !S.detail) { $("#ptip").hidden = true; } });
   $("#zoom-in").onclick = () => zoomBy(1/3); $("#zoom-out").onclick = () => zoomBy(3); $("#zoom-all").onclick = () => zoomTo(0, S.route.miles, true);
 })();
+
+/* One line for the hover bubble: where the next gas (or charger) and hospital are from this mile. */
+function supportTxt(b, mile){
+  const ev = S.m.veh.ev, nx = nextSvc(S.route, ev ? "ev" : "fuel", mile), sv = b.sv;
+  const gas = nx ? `next ${ev ? "fast charger" : "gas"} ${Math.max(0, nx.mile - mile).toFixed(0)} mi (${nx.name}${nx.town ? ", " + nx.town : ""})` : `no ${ev ? "fast charger" : "gas"} ahead on the route`;
+  const er = isFinite(sv.er) ? `hospital ~${sv.er.toFixed(0)} mi` : "no hospital near the route";
+  return `Support: ${gas}; ${er}` + (sv.why.length ? ` · <span class="lv l${b.sl}">${LEVEL[b.sl]}</span> ${sv.why.join("; ")}` : "");
+}

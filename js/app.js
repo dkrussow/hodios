@@ -34,6 +34,12 @@ function drawMap(){
   });
   for (const h of route.passes) mapMarks.push(L.circleMarker(route.P[h.at], {radius:5, color:"#1d2420", weight:2, fillColor:"#fff", fillOpacity:1})
     .bindTooltip(`${h.p.name} · towing: ${h.p.tow}`).addTo(map));
+  if (S.layer === "support" && route.svc) for (const p of route.svc.pois) {
+    if (p.kind === "food" || p.off > (p.kind === "er" ? 20 : 2.2)) continue;
+    const col = p.kind === "fuel" ? "#1d2420" : p.kind === "ev" ? "#1f5fbf" : "#c0392b";
+    mapMarks.push(L.circleMarker([p.lat, p.lon], {radius:p.kind === "er" ? 6 : 4, color:"#fff", weight:1.5, fillColor:col, fillOpacity:1})
+      .bindTooltip(`${SVC_KIND[p.kind]}: ${p.name}${p.town ? ", " + p.town : ""} · mile ${p.mile.toFixed(0)}${p.off > .3 ? `, ${p.off.toFixed(1)} mi off route` : ""}${p.hours ? " · " + p.hours : ""}`).addTo(map));
+  }
   mapMarks.push(L.circleMarker(route.P[0], {radius:7, color:"#1f6f5c", fillOpacity:1}).addTo(map));
   mapMarks.push(L.circleMarker(route.P[route.P.length-1], {radius:7, color:"#1d2420", fillOpacity:1}).addTo(map));
   if (!S.fitted) { map.invalidateSize(); map.fitBounds(L.latLngBounds((S.opts || [{route}]).flatMap(o => o.route.P.filter((_, i) => i % 40 === 0))), {padding:[16,16]}); S.fitted = true; }
@@ -87,13 +93,16 @@ function renderAll(){
   $("#win").onmouseleave = () => $("#wtip").hidden = true;
   const lg = S.layer === "grade"
     ? [`under ${m.veh.grade[0]}%`, `${m.veh.grade[0]}–${m.veh.grade[1]}%`, `${m.veh.grade[1]}–${m.veh.grade[2]}%`, `${m.veh.grade[2]}% and over`]
+    : S.layer === "support" ? (route.svc ? [`stops within ${m.sup.lim[0]} mi`, "", `${m.veh.ev ? "fast-charger" : "gas"} gap over ${m.sup.lim[0]} mi or ER over 60 mi`, `${m.veh.ev ? "charger" : "gas"} gap over ${Math.round(m.sup.lim[1])} mi or ER over 100 mi`]
+                                         : ["", "", "", "loading gas stations, chargers and hospitals…"])
     : S.layer === "wind" ? ["gusts under 25 mph", "25–35: fuel, annoyance", "35–45: affects driving", "45+ or trailer crosswind 35+"]
     : ["clear", "minor", "caution (chains for 4WD, wet near freezing)", "warning (chains with trailer, heavy snow)"];
-  $("#legend").innerHTML = lg.map((t, i) => `<span><i style="background:${LV_COL[i]}"></i>${t}</span>`).join("") +
+  $("#legend").innerHTML = lg.map((t, i) => t ? `<span><i style="background:${LV_COL[i]}"></i>${t}</span>` : "").join("") +
+    (S.layer === "support" && route.svc ? `<span>Map dots: <b>black</b> gas, <b style="color:#1f5fbf">blue</b> fast charger, <b style="color:#c0392b">red</b> hospital.</span>` : "") +
     `<span><i style="background:${NODATA}"></i>beyond forecast</span><span><i class="night"></i>dark</span><span>Clock times below the miles: when you reach each point.</span>`;
   $("#route-sum").textContent = `${route.miles.toFixed(0)} mi · ${route.roads.slice(0, 5).join(" → ")}`;
   $("#sources").textContent = `Forecast and warnings: National Weather Service, fetched ${fmtT(S.wx.fetchedAt)}. Reopen the page to refresh. ` +
-    `Elevation: USGS 3DEP. Routing and map: © OpenStreetMap contributors via Valhalla. Travel times assume no stops.`;
+    `Elevation: USGS 3DEP. Routing, map, gas stations, chargers and hospitals: © OpenStreetMap contributors via Valhalla and Overpass (small rural stations may be missing; call ahead). Travel times assume no stops.`;
   $("#gmaps").href = gmapsLink();
   if (!$("#driver").hidden) renderDriver();
 }
@@ -185,6 +194,16 @@ function renderDriver(){
     d.querySelector("span").textContent = `${LEVEL[a.lv]}: ` + (tidy(a.why).filter(w => !/^NWS/.test(w)).slice(0, 2).join(", ") || "nothing significant") + ` · ${a.b.wp.place || ""}`;
     d.querySelector("b").textContent = `${fmtT(a.t, false)}`;
     return d; }));
+  if (route.svc) {
+    const kind = m.veh.ev ? "ev" : "fuel", nx = nextSvc(route, kind, m.bins[k].from), sv = m.bins[k].sv;
+    const after = nx ? m.sup.gaps.find(g => g.from >= nx.mile - .01) : null;
+    const msg = !nx ? `No ${m.veh.ev ? "fast charger" : "gas"} listed before the end of the route`
+      : `Next ${m.veh.ev ? "fast charger" : "gas"}: ${nx.name}${nx.town ? ", " + nx.town : ""} in ${Math.max(0, nx.mile - m.bins[k].from).toFixed(0)} mi` +
+        (after && after.len > m.sup.lim[0] ? `. After it, none for ${after.len.toFixed(0)} mi.` : "");
+    const d = document.createElement("div"); d.className = "row"; const lv = after ? lvOf(after.len, m.sup.lim) : 0;
+    d.innerHTML = `<i style="background:${colOf(Math.max(lv, sv ? sv.lg : 0))}"></i><span></span><b></b>`; d.querySelector("span").textContent = msg;
+    $("#d-ahead").prepend(d);
+  }
   const cv = $("#d-prof"), sub = {...route};
   drawProfile(cv, route, m, live, "combined", "fill", [], m.bins[k].from);
 }
@@ -248,8 +267,17 @@ async function plan(){
   } catch (e) { console.error(e); status(e.message || String(e), true); }
   finally { $("#go").disabled = false; }
 }
+/* Gas stations, chargers and hospitals for the shown route: fetched once in the background, then the page redraws. */
+function ensureSvc(o){
+  if (!o || o.route.svc || o.route.svcP) return;
+  o.route.svcP = fetchServices(o.route).then(svc => {
+    o.route.svc = svc; o.models = {};
+    if (S.route === o.route) replan(S.sim ? S.sim.t0 : null);
+  }).catch(e => { console.warn("services", e); o.route.svcP = null; if (S.route === o.route && S.layer === "support") status("Couldn't load gas stations and chargers. Try again later.", true); });
+}
 function replan(dep){
   if (!S.route) return;
+  ensureSvc(S.opts && S.opts[S.sel]);
   S.m = buildModel(S.route, S.wx, VEH[vehKey()]);
   S.cand = candidates(S.m, S.now);
   if (!S.cand.length) S.cand = [Math.ceil(S.now/H3)*H3];
