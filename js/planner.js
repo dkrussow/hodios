@@ -1,0 +1,141 @@
+/* Hodios planner: per-mile risk at the hour you reach each mile, the trip simulation for one departure,
+   and the search for the best departure. Thresholds come from the owner's interview (README).
+"use strict";
+const LEVEL = ["Clear","Minor","Caution","Danger"];
+const LV_COL = ["#2e7d32","#c9a227","#e07b1a","#c0392b"], NODATA = "#a3aca7";
+const VEH = {
+  tow:    {label:"Tacoma + 23 ft trailer", trailer:true,  grade:[5,6,8],  costing:"truck"},
+  tacoma: {label:"Tacoma 4WD, no trailer", trailer:false, grade:[6,8,10], costing:"auto"},
+  tesla:  {label:"Tesla Model 3 (AWD)",    trailer:false, grade:[6,8,10], costing:"auto"},
+};
+const WIND_STEPS = [25, 35, 45];           // mph gusts: annoyance and fuel / affects driving / slow down
+const H3 = 3600e3;
+
+function bearing(a, b){
+  const r = Math.PI/180, y = Math.sin((b[1]-a[1])*r)*Math.cos(b[0]*r),
+        x = Math.cos(a[0]*r)*Math.sin(b[0]*r) - Math.sin(a[0]*r)*Math.cos(b[0]*r)*Math.cos((b[1]-a[1])*r);
+  return (Math.atan2(y, x)/r + 360) % 360;
+}
+/* Sun elevation in degrees (NOAA approximation, good to ~0.5 deg). */
+function sunAlt(lat, lon, t){
+  const r = Math.PI/180, d = t/86400e3 - 10957.5, g = (357.529 + 0.98560028*d)*r, q = 280.459 + 0.98564736*d;
+  const L = (q + 1.915*Math.sin(g) + 0.020*Math.sin(2*g))*r, e = (23.439 - 0.00000036*d)*r;
+  const ra = Math.atan2(Math.cos(e)*Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e)*Math.sin(L));
+  const gmst = (18.697374558 + 24.06570982441908*d) % 24, ha = (gmst*15 + lon)*r - ra;
+  return Math.asin(Math.sin(lat*r)*Math.sin(dec) + Math.cos(lat*r)*Math.cos(dec)*Math.cos(ha))/r;
+}
+
+/* Split the route into 1-mile bins with grade, heading, base driving time and nearest forecast point. */
+function buildModel(route, wx, veh){
+  const {d, P, zf, g5, step} = route, n = d.length, bins = [];
+  const spd = route.speeds; let s = 0;
+  const per = Math.max(1, Math.round(M_PER_MI/step));
+  for (let a = 0; a < n-1; a += per) {
+    const b = Math.min(n-1, a+per);
+    let g = 0, zmax = -1e9, sec = 0;
+    for (let i = a; i < b; i++) {
+      if (!isNaN(g5[i]) && Math.abs(g5[i]) > Math.abs(g)) g = g5[i];
+      zmax = Math.max(zmax, zf[i]);
+      while (s < spd.length-1 && spd[s+1][0] <= d[i]) s++;
+      sec += (d[i+1]-d[i]) / spd[s][1];
+    }
+    const mid = (a+b) >> 1, mile = d[mid]/M_PER_MI;
+    let wp = wx.pts[0]; for (const p of wx.pts) if (Math.abs(p.mile-mile) < Math.abs(wp.mile-mile)) wp = p;
+    const ag = Math.abs(g), gl = ag >= veh.grade[2] ? 3 : ag >= veh.grade[1] ? 2 : ag >= veh.grade[0] ? 1 : 0;
+    bins.push({a, b, mile, from:d[a]/M_PER_MI, to:d[b]/M_PER_MI, P:P[mid], z:zmax, grade:g, gl,
+               head:bearing(P[a], P[b]), sec, wp, road:route.N[mid]||""});
+  }
+  const wxEnd = Math.min(...Object.values(wx.grids).map(gr => seriesEnd(gr.temperature)));
+  return {bins, wx, veh, wxEnd, per, baseSec: bins.reduce((x, b) => x + b.sec, 0)};
+}
+
+function alertsAt(wx, wp, t){
+  return wx.alerts.filter(a => t >= a.onset && t < a.ends && a.ugc.some(z => z === wp.zone || z === wp.county));
+}
+
+/* Conditions in one bin at time t. Returns levels for the weather and wind layers plus plain-word reasons. */
+function conditions(m, bin, t){
+  const veh = m.veh, gr = m.wx.grids[bin.wp.grid];
+  if (!gr || t >= m.wxEnd) return {nodata:true, wl:-1, wd:-1, cl:-1, slow:1, why:["Beyond the 7-day forecast"]};
+  const tC = seriesAt(gr.temperature, t), tF = tC == null ? null : tC*9/5 + 32;
+  const snowLvFt = (seriesAt(gr.snowLevel, t) ?? 9e9) * FT;
+  const above = bin.z > snowLvFt - 1000;               // treat snow as rain well below the snow level
+  const snowHr = above ? (seriesAt(gr.snowfallAmount, t, true) || 0)/25.4 : 0;
+  const snow6 = above ? seriesSum(gr.snowfallAmount, t-6*H3, t)/25.4 : 0;
+  const snow12 = above ? seriesSum(gr.snowfallAmount, t-12*H3, t)/25.4 : 0;
+  const snow24 = above ? seriesSum(gr.snowfallAmount, t-24*H3, t)/25.4 : 0;   // plow lag: big storms leave roads covered
+  const rainHr = (seriesAt(gr.quantitativePrecipitation, t, true) || 0)/25.4;
+  const ice = (seriesAt(gr.iceAccumulation, t, true) || 0);
+  const vis = seriesAt(gr.visibility, t);
+  const gust = ((seriesAt(gr.windGust, t) ?? seriesAt(gr.windSpeed, t)) || 0) * 0.621371;
+  const wind = (seriesAt(gr.windSpeed, t) || 0) * 0.621371, dir = seriesAt(gr.windDirection, t);
+  const why = []; let wl = 0, wd = 0, slow = 1;
+  const cold = tF != null && tF <= 34;
+  const heavy = snowHr >= 1 || snow6 >= 4;
+  const lag = snow24 >= 6 && snow12 < 2 && snowHr < 0.1;
+  const chains = cold && (snowHr >= 0.1 || snow6 >= 0.5 || snow12 >= 2 || snow24 >= 6);
+  if (ice > 0) { wl = 3; why.push("Freezing rain"); slow = Math.min(slow, .6); }
+  if (heavy) { wl = 3; why.push(`Heavy snow, ${snowHr >= 1 ? snowHr.toFixed(1)+" in/hr" : snow6.toFixed(0)+" in in 6 hr"}`); slow = Math.min(slow, .55); }
+  if (chains) {
+    if (lag) why.push(`${snow24.toFixed(0)} in of snow in the last 24 hr; road may still be covered`);
+    if (veh.trailer) { wl = 3; why.push("Chain control likely (trailer: don't go)"); }
+    else { wl = Math.max(wl, 2); why.push("Chain control likely (4WD/AWD OK, slower)"); }
+    slow = Math.min(slow, .7);
+  } else if (snowHr > 0.02) { wl = Math.max(wl, 1); why.push("Light snow"); slow = Math.min(slow, .85); }
+  if (!chains && !snowHr && cold && rainHr > 0.01) { wl = Math.max(wl, 2); why.push(`Wet road at ${tF.toFixed(0)}°F, ice possible`); }
+  if (!cold && rainHr >= .15) { wl = Math.max(wl, 1); why.push("Heavy rain"); }
+  if (vis != null && vis < 400) { wl = Math.max(wl, 2); why.push("Low visibility"); }
+  for (const a of alertsAt(m.wx, bin.wp, t)) {
+    const e = a.event;
+    if (/Winter Storm Warning|Blizzard|Ice Storm/.test(e)) { wl = Math.max(wl, veh.trailer && (snowHr || snow12) ? 3 : 2); why.push("NWS " + e); }
+    else if (/Winter Weather Advisory|Freeze|Dense Fog/.test(e)) { wl = Math.max(wl, 1); why.push("NWS " + e); }
+    else if (/High Wind Warning|Extreme Wind/.test(e)) { wd = Math.max(wd, veh.trailer ? 3 : 2); why.push("NWS " + e); }
+    else if (/Wind Advisory/.test(e)) { wd = Math.max(wd, veh.trailer ? 2 : 1); why.push("NWS " + e); }
+  }
+  let lvw = gust >= WIND_STEPS[2] ? 3 : gust >= WIND_STEPS[1] ? 2 : gust >= WIND_STEPS[0] ? 1 : 0;
+  let cross = 0, headw = 0;
+  if (dir != null) { const ang = (dir - bin.head) * Math.PI/180; cross = Math.abs(Math.sin(ang)); headw = Math.cos(ang); }
+  if (veh.trailer && gust >= WIND_STEPS[1] && cross > .7) lvw = 3;
+  if (lvw) why.push(`Gusts ${gust.toFixed(0)} mph${cross > .7 ? " crosswind" : headw > .5 ? " headwind" : ""}`);
+  wd = Math.max(wd, lvw);
+  if (wd >= 3) slow = Math.min(slow, .85);
+  const night = sunAlt(bin.P[0], bin.P[1], t) < -0.83;
+  let cl = Math.max(wl, wd);
+  if (wl >= 2 && bin.gl >= 2) { cl = 3; why.push(`Snow or ice on a ${Math.abs(bin.grade).toFixed(0)}% grade`); }
+  return {wl, wd, cl, slow, night, why, tF, gust, snowHr, snow12};
+}
+
+/* Drive the route from departure t0, mile by mile, slowing for weather. */
+function simulate(m, t0){
+  let t = t0, score = 0, nodata = false, nightMi = 0;
+  const out = m.bins.map(bin => {
+    const c = conditions(m, bin, t);
+    const r = {t, ...c};
+    if (c.nodata) nodata = true;
+    else { const mi = bin.to - bin.from; score += mi*[0, 1, 3, 12][c.cl]; if (c.night) nightMi += mi; }
+    t += 1000 * bin.sec / c.slow;
+    return r;
+  });
+  const hours = (t - t0)/H3;
+  score += hours*0.6 + nightMi*0.01;   // night is advisory only, never a reason to wait
+  const worst = Math.max(...out.map(r => r.cl));
+  return {t0, arrive:t, hours, bins:out, score: nodata ? Infinity : score, worst, nodata, nightMi};
+}
+
+/* Every hour from the next whole hour to the last departure the forecast covers. */
+function candidates(m, from = Date.now(), to = Infinity){
+  const out = [], start = Math.ceil(from/H3)*H3;
+  for (let t = start; t + m.baseSec*1000 < m.wxEnd && t <= to; t += H3) out.push(t);
+  return out;
+}
+/* opts: {mode:"depart"|"arrive", earliest, latest, arriveBy} */
+function bestTime(m, opts = {}){
+  const runs = candidates(m, opts.earliest || Date.now(), opts.latest || Infinity).map(t => simulate(m, t))
+    .filter(r => !r.nodata && (opts.mode !== "arrive" || !opts.arriveBy || r.arrive <= opts.arriveBy));
+  if (!runs.length) return null;
+  if (opts.mode === "arrive" && opts.arriveBy) {           // among the safest, leave as late as possible
+    const lo = Math.min(...runs.map(r => r.score));
+    return runs.filter(r => r.score <= lo*1.1 + 1).sort((a, b) => b.t0 - a.t0)[0];
+  }
+  return runs.reduce((a, b) => b.score < a.score ? b : a);
+}

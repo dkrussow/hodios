@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hodios design proof sheet</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="style.css">
+<style>.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:800px){.grid{grid-template-columns:1fr}} canvas.p{height:230px} canvas.w{height:260px} h3{margin:0;font:700 1.15rem var(--display);letter-spacing:.04em;text-transform:uppercase}</style>
+</head><body><div class="wrap">
+<h1>Hodios <small>design proof sheet</small></h1>
+<p class="note" id="ctx"></p>
+<h2>Profile: three ways to show grade and weather</h2>
+<div class="grid">
+  <article class="panel"><h3>A · Colored line, one layer at a time</h3><p class="note">Toggle Grade / Weather / Wind / All. Cleanest; shown here on All risks.</p><canvas class="p" id="pA"></canvas></article>
+  <article class="panel"><h3>B · Grade line + weather ribbon</h3><p class="note">Grade always on the line; weather in the band under it. Both visible at once.</p><canvas class="p" id="pB"></canvas></article>
+  <article class="panel"><h3>C · Filled area (like v1)</h3><p class="note">Strongest color, busiest look. Shown on Weather.</p><canvas class="p" id="pC"></canvas></article>
+  <article class="panel"><h3>A on Grade only</h3><p class="note">Grade never changes with time. Trailer scale: 5 / 6 / 8%.</p><canvas class="p" id="pD"></canvas></article>
+</div>
+<h2>Departure window: three ways to find the best time</h2>
+<div class="grid">
+  <article class="panel"><h3>1 · Window chart (departure × mile)</h3><p class="note">Shows where and when. Most information.</p><canvas class="w" id="w1"></canvas></article>
+  <article class="panel"><h3>2 · Trip score bars</h3><p class="note">One bar per departure hour. Shortest bar = best. Simplest to read.</p><canvas class="w" id="w2"></canvas></article>
+  <article class="panel"><h3>3 · Calendar</h3><p class="note">Day by hour of departure, colored by the worst stretch. Familiar layout.</p><canvas class="w" id="w3"></canvas></article>
+  <article class="panel"><h3>Legend</h3><div class="legend" id="lg"></div></article>
+</div>
+</div>
+<script src="js/core.js"></script><script src="js/weather.js"></script><script src="js/planner.js"></script>
+<script src="js/briefing.js"></script><script src="js/viz.js"></script>
+<script>
+(async () => {
+  const j = await (await fetch("fixtures/colfax-slc-2026-12-26.json")).json(); await passesReady;
+  const route = j.route, wx = j.wx, m = buildModel(route, wx, VEH.tow);
+  const cand = candidates(m, wx.fetchedAt), runs = cand.map(t => simulate(m, t));
+  const bad = runs[0], best = bestTime(m, {earliest: wx.fetchedAt}), labels = profileLabels(route);
+  document.getElementById("ctx").textContent = `Colfax, CA to Salt Lake City, UT, towing the trailer. Live NWS forecast from ${fmtT(wx.fetchedAt)}. Profiles show leaving ${fmtT(bad.t0)} (into the storm). Best departure found: ${fmtT(best.t0)}.`;
+  drawProfile(pA, route, m, bad, "combined", "line", labels);
+  drawProfile(pB, route, m, bad, "weather", "ribbon", labels);
+  drawProfile(pC, route, m, bad, "weather", "fill", labels);
+  drawProfile(pD, route, m, bad, "grade", "line", labels);
+  drawWindow(w1, m, runs.filter((_, i) => i % 3 === 0), runs.filter((_, i) => i % 3 === 0).reduce((a, b) => Math.abs(b.t0-best.t0) < Math.abs(a.t0-best.t0) ? b : a).t0);
+  drawStrip(w2, runs, best.t0); drawCalendar(w3, runs, best.t0);
+  lg.innerHTML = ["Clear","Minor","Caution","Danger"].map((t, i) => `<span><i style="background:${LV_COL[i]}"></i>${t}</span>`).join("") + `<span><i style="background:${NODATA}"></i>beyond forecast</span><span><i class="night"></i>dark</span>`;
+  document.body.dataset.ready = 1;
+})();
+</script></body></html>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hodios</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="gate" id="gate" hidden>
+  <div class="panel" role="dialog" aria-labelledby="gate-title">
+    <h2 id="gate-title">Before you use Hodios</h2>
+    <p>Hodios estimates road grades, clearances and conditions from public data, including USGS elevation models, OpenStreetMap and government feeds, using automated calculations. These estimates can be incomplete, out of date or wrong.</p>
+    <p>Hodios does not decide whether a road is safe for you, your vehicle or your trailer. The driver alone remains responsible for choosing a route, obeying posted signs, chain controls and closures, and judging road, weather and vehicle conditions. Nothing in Hodios is 100% accurate, and nothing here means a road is safe.</p>
+    <p>Do not operate Hodios while driving. Use it before you leave, or let a passenger operate it.</p>
+    <label class="check"><input type="checkbox" id="gate-ok"> I have read this, and I accept that I am responsible for every driving decision I make.</label>
+    <button class="btn" id="gate-go" disabled>Continue</button>
+  </div>
+</div>
+
+
+<div class="wrap">
+  <header>
+    <h1>Hodios <small>when to leave, which way to go</small></h1>
+    <div class="actions" style="align-items:end">
+      <label>Vehicle<select id="vehicle">
+        <option value="tacoma">Tacoma 4WD</option><option value="tesla">Tesla Model 3</option></select></label>
+      <label class="check" style="align-self:center"><input type="checkbox" id="trailer" checked> Towing the trailer</label>
+    </div>
+  </header>
+
+  <form class="panel" id="plan-form">
+    <div class="row">
+      <label>From<input id="from" placeholder="City or address; blank = my location" autocomplete="off"></label>
+      <label>To<input id="to" placeholder="Destination" autocomplete="off" required></label>
+    </div>
+    <label>Go through (optional, separate with ;)<input id="vias" placeholder="e.g. Reno, NV ; Winnemucca, NV" autocomplete="off"></label>
+    <div class="actions"><button class="btn" id="go" type="submit">Plan</button>
+      <button class="btn ghost" type="button" id="sample">Try Colfax to Salt Lake City</button></div>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+  </form>
+
+  <section id="out" hidden style="display:grid;gap:16px">
+    <article class="panel verdict" id="verdict">
+      <div class="toolbar"><h2 id="v-title"></h2><span class="lv" id="v-pill"></span></div>
+      <ul id="v-lines"></ul>
+      <ul id="v-sugg" class="note"></ul>
+      <div class="actions">
+        <button class="btn" type="button" id="share">Share plan</button>
+        <a class="btn ghost" id="gmaps" target="_blank" rel="noopener">Open in Google Maps</a>
+        <button class="btn ghost" type="button" id="drive">Driver mode</button>
+      </div>
+    </article>
+
+    <div id="map" aria-label="Route map"></div>
+
+    <article class="panel">
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="Color the route by" id="layers">
+          <button type="button" data-l="grade">Grade</button><button type="button" data-l="weather">Weather</button>
+          <button type="button" data-l="wind">Wind</button><button type="button" data-l="combined" aria-pressed="true">All risks</button>
+        </div>
+        <span class="note" id="route-sum"></span>
+      </div>
+      <canvas id="profile" aria-label="Elevation profile colored by the selected layer, with the clock time you reach each point"></canvas>
+      <div class="legend" id="legend"></div>
+    </article>
+
+    <article class="panel depart" aria-label="Departure time">
+      <div class="when"><span>Leave <b id="dep-t"></b></span><span>Arrive <b id="arr-t"></b></span></div>
+      <input type="range" id="slider" min="0" max="0" value="0" aria-label="Departure time">
+      <div class="actions">
+        <button class="btn" type="button" id="best">Best time</button>
+        <button class="btn ghost" type="button" id="now">Leave now</button>
+        <button class="btn ghost" type="button" id="reselect">Reselect route</button>
+      </div>
+      <details><summary>Best time options</summary>
+        <div class="opts">
+          <label class="check"><input type="radio" name="mode" value="depart" checked> Priority: departure window</label>
+          <label>Earliest<input type="datetime-local" id="earliest"></label>
+          <label>Latest<input type="datetime-local" id="latest"></label>
+          <label class="check"><input type="radio" name="mode" value="arrive"> Priority: arrive by</label>
+          <label>Arrive by<input type="datetime-local" id="arriveby"></label>
+        </div>
+      </details>
+    </article>
+
+    <article class="panel">
+      <h2>Departure window</h2>
+      <p class="note" style="margin:0">Each row is a departure time; color shows conditions where you'd be at each mile. Clear stripes are good windows. Tap a row to pick it.</p>
+      <canvas id="win" aria-label="Departure window chart"></canvas>
+    </article>
+
+    <article class="panel">
+      <h2>Trip briefing</h2>
+      <div class="brief" id="brief"></div>
+    </article>
+
+    <p class="note" id="sources"></p>
+  </section>
+</div>
+
+<div class="driver" id="driver" hidden>
+  <div class="top"><span>Hodios · driver</span><span id="d-clock"></span></div>
+  <div class="now" id="d-now"></div>
+  <div class="ahead" id="d-ahead"></div>
+  <div><canvas id="d-prof"></canvas><button class="btn" type="button" id="d-exit" style="width:100%;margin-top:10px">Exit driver mode</button></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+<script src="js/core.js"></script>
+<script src="js/weather.js"></script>
+<script src="js/planner.js"></script>
+<script src="js/briefing.js"></script>
+<script src="js/viz.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

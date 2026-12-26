@@ -1,0 +1,85 @@
+/* Hodios briefing: the short verdict and the hour-by-hour written trip briefing. */
+"use strict";
+const fmtT = (t, day = true) => new Date(t).toLocaleString("en-US",
+  day ? {weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit", timeZoneName:"short"}
+      : {hour:"numeric", minute:"2-digit"});
+const fmtDur = h => `${Math.floor(h)} h ${String(Math.round((h % 1)*60)).padStart(2,"0")} min`;
+const uniq = a => [...new Set(a)];
+/* Merge "Gusts N mph ..." reasons into one line with the highest gust. */
+function tidy(why){
+  const lag = why.filter(w => /in of snow in the last 24/.test(w));
+  why = why.filter(w => !/in of snow in the last 24/.test(w));
+  if (lag.length) why.unshift(`${Math.max(...lag.map(w => +w.match(/\d+/)[0]))} in of snow in the last 24 hr; road may still be covered`);
+  const g = why.filter(w => /^Gusts /.test(w)), rest = uniq(why.filter(w => !/^Gusts /.test(w)));
+  if (!g.length) return rest;
+  const mx = Math.max(...g.map(w => +w.match(/\d+/)[0])), cross = g.some(w => /crosswind/.test(w)), head = g.some(w => /headwind/.test(w));
+  return [...rest, `Gusts to ${mx} mph${cross ? " crosswind" : head ? " headwind" : ""}`];
+}
+
+/* Consecutive bins at or above a level, as stretches with places and times. */
+function stretches(m, sim, minLevel, key = "cl"){
+  const out = []; let cur = null;
+  sim.bins.forEach((r, i) => {
+    const b = m.bins[i];
+    if (r[key] >= minLevel) {
+      if (!cur || i > cur.last + 2) { cur = {first:i, last:i, from:b.from, to:b.to, t0:r.t, t1:r.t, lv:r[key], why:[], places:[]}; out.push(cur); }
+      cur.last = i; cur.to = b.to; cur.t1 = r.t; cur.lv = Math.max(cur.lv, r[key]);
+      cur.why.push(...r.why); if (b.wp.place) cur.places.push(b.wp.place);
+    }
+  });
+  for (const s of out) { s.why = tidy(s.why); s.places = uniq(s.places); }
+  return out;
+}
+
+function shortBriefing(m, sim){
+  const lines = [];
+  const lv = sim.worst;
+  lines.push(`Leave ${fmtT(sim.t0)}. Arrive about ${fmtT(sim.arrive)} (${fmtDur(sim.hours)} driving, no stops).`);
+  if (sim.nodata) { lines.push("Part of this trip is beyond the 7-day forecast."); return {lv:-1, lines}; }
+  const bad = stretches(m, sim, Math.max(2, lv));
+  if (lv <= 1) lines.push("No snow, ice or strong wind expected along the route" + (lv === 1 ? "; only minor weather (light gusts or rain)." : "."));
+  for (const s of bad.slice(0, 3))
+    lines.push(`${LEVEL[s.lv]}: ${s.why.slice(0, 3).join(", ")}, near ${s.places[0] || "mile " + s.from.toFixed(0)}` +
+               ` (miles ${s.from.toFixed(0)}–${s.to.toFixed(0)}, ${fmtT(s.t0, false)}–${fmtT(s.t1, false)}).`);
+  if (sim.nightMi > 1) lines.push(`About ${sim.nightMi.toFixed(0)} miles after dark (advisory).`);
+  return {lv, lines};
+}
+
+/* Two-hour blocks from departure: where you are, the high point, temperature, and what to expect. */
+function fullBriefing(m, sim){
+  const blocks = []; let cur = null;
+  sim.bins.forEach((r, i) => {
+    const b = m.bins[i], k = Math.floor((r.t - sim.t0)/(2*H3));
+    if (!cur || cur.k !== k) { cur = {k, t0:r.t, t1:r.t, from:b.from, to:b.to, top:b, rs:[], bs:[]}; blocks.push(cur); }
+    cur.t1 = r.t; cur.to = b.to; if (b.z > cur.top.z) cur.top = b; cur.rs.push(r); cur.bs.push(b);
+  });
+  return blocks.map(bl => {
+    const lv = Math.max(...bl.rs.map(r => r.cl));
+    const temps = bl.rs.map(r => r.tF).filter(v => v != null), gusts = bl.rs.map(r => r.gust || 0);
+    const steep = Math.max(...bl.bs.map(b => Math.abs(b.grade)));
+    const placeA = bl.bs[0].wp.place, placeB = bl.bs[bl.bs.length-1].wp.place;
+    const why = tidy(bl.rs.flatMap(r => r.why)).filter(w => !/^Gusts /.test(w));
+    const topT = bl.rs[bl.bs.indexOf(bl.top)].t;
+    const parts = [];
+    if (bl.top.z - bl.bs[0].z > 1500 || bl.top.z > 5000) parts.push(`High point ${Math.round(bl.top.z).toLocaleString()} ft at ${fmtT(topT, false)}`);
+    if (steep >= 5) parts.push(`grades to ${steep.toFixed(0)}%`);
+    if (temps.length) parts.push(`${Math.min(...temps).toFixed(0)}–${Math.max(...temps).toFixed(0)}°F`);
+    const cross = bl.rs.some(r => r.why.some(w => /crosswind/.test(w)));
+    parts.push(`gusts to ${Math.max(...gusts).toFixed(0)} mph${cross ? " (crosswind)" : ""}`);
+    return {lv, when:`${fmtT(bl.t0, false)}–${fmtT(bl.t1, false)}`,
+            where: placeA === placeB ? `near ${placeA}` : `${placeA} → ${placeB}`,
+            miles:`miles ${bl.from.toFixed(0)}–${bl.to.toFixed(0)}`,
+            text: parts.join(", ") + ". " + (why.length ? why.slice(0, 4).join("; ") + "." : "Nothing significant expected.")};
+  });
+}
+
+/* A few plain-word suggestions comparing departures. */
+function suggestions(m, sim, best){
+  const out = [];
+  if (best && best.t0 !== sim.t0 && best.score < sim.score - 5)
+    out.push(`Safer option: leave ${fmtT(best.t0)} (${LEVEL[best.worst]} at worst, arrive ${fmtT(best.arrive, false)}).`);
+  const s = stretches(m, sim, 3)[0];
+  if (s && s.t0 - sim.t0 > 2*H3) out.push(`If you leave now, consider waiting before ${s.places[0] || "mile " + s.from.toFixed(0)} until conditions improve; check the slider for when it clears.`);
+  if (m.veh.trailer && sim.bins.some(r => /Chain control/.test(r.why.join()))) out.push("Trailer: chain control expected. Wait it out or drop the trailer plan.");
+  return out;
+}
