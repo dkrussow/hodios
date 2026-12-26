@@ -52,14 +52,16 @@ function renderOpts(){
     b.onclick = () => selectOption(k); return b; }));
 }
 function selectOption(k){
-  const o = S.opts[k]; S.sel = k; S.route = o.route; S.wx = o.wx; S.fitted = true;
+  const o = S.opts[k]; S.sel = k; S.route = o.route; S.wx = o.wx; S.fitted = true; S.view = null; S.detail = null; S.cursor = null;
   replan(S.sim ? S.sim.t0 : null);
 }
 function renderAll(){
   const {route, m, sim} = S;
   renderOpts();
-  drawProfile($("#profile"), route, m, sim, S.layer, S.style, profileLabels(route));
   drawMap();
+  renderProfile();
+  $("#p-dur").textContent = fmtDur(sim.hours); $("#dur").textContent = fmtDur(sim.hours);
+  $("#p-when").textContent = `driving, no stops · leave ${fmtT(sim.t0, false)} ${new Date(sim.t0).toLocaleDateString("en-US", {weekday:"short"})} → arrive ${fmtT(sim.arrive, false)} ${new Date(sim.arrive).toLocaleDateString("en-US", {weekday:"short"})}`;
   const sb = shortBriefing(m, sim);
   $("#verdict").className = "panel verdict l" + sb.lv;
   $("#v-title").textContent = sb.lv < 0 ? "Beyond the forecast" : sb.lv >= 3 ? "Don't go at this time" : sb.lv === 2 ? "Go with caution" : "Good to go";
@@ -74,6 +76,10 @@ function renderAll(){
     return d; }));
   const win = drawStrip($("#win"), S.runs, sim.t0);
   $("#win").onclick = e => pick(win.runAt(e.offsetX).t0);
+  $("#win").onmousemove = e => { const r = win.runAt(e.offsetX), tip = $("#wtip");
+    tip.innerHTML = `<div><b>Leave ${fmtT(r.t0)}</b></div><div>${fmtDur(r.hours)} driving, arrive ${fmtT(r.arrive, false)}</div><div><span class="lv l${r.nodata ? -1 : r.worst}">${r.nodata ? "No data" : LEVEL[r.worst]}</span> worst stretch</div>`;
+    tip.hidden = false; tip.style.left = Math.min(e.offsetX + 12, $("#win").clientWidth - tip.offsetWidth) + "px"; tip.style.top = "0px"; };
+  $("#win").onmouseleave = () => $("#wtip").hidden = true;
   const lg = S.layer === "grade"
     ? [`under ${m.veh.grade[0]}%`, `${m.veh.grade[0]}–${m.veh.grade[1]}%`, `${m.veh.grade[1]}–${m.veh.grade[2]}%`, `${m.veh.grade[2]}% and over`]
     : S.layer === "wind" ? ["gusts under 25 mph", "25–35: fuel, annoyance", "35–45: affects driving", "45+ or trailer crosswind 35+"]
@@ -199,7 +205,7 @@ async function plan(){
       const t0 = Q.get("dep") ? +Q.get("dep") : Math.ceil(S.now/H3)*H3, tA = performance.now();
       S.ctx.onAdd = opts => {          // show route 1 as soon as it's ready; later routes appear as cards when found
         S.opts = opts;
-        if (opts.length === 1) { S.sel = 0; S.route = opts[0].route; S.wx = opts[0].wx; S.fitted = false; $("#out").hidden = false; replan(t0); }
+        if (opts.length === 1) { S.sel = 0; S.route = opts[0].route; S.wx = opts[0].wx; S.fitted = false; S.view = null; S.detail = null; S.cursor = null; $("#out").hidden = false; replan(t0); }
         else { renderOpts(); drawMap(); }
       };
       S.opts = await buildOptions(S.ctx, t0, m => status(S.opts && S.opts.length ? "Route 1 ready. " + m : m));

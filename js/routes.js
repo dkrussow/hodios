@@ -96,22 +96,28 @@ async function findClear(opts, ctx, t0, say, needAlt = false){
     for (let i = 0; i < P.length-1; i++) for (let k = 0; k <= 20; k++) { const q = [P[i][0] + (P[i+1][0]-P[i][0])*k/20, P[i][1] + (P[i+1][1]-P[i][1])*k/20];
       if (hav(q, f) > 70e3 && hav(q, t) > 70e3 && hotS.some(p => hav(p, q) < 45e3)) return 1; }
     return 0; };
-  // Adaptive search: try the candidate whose straight path stays farthest from known red, route it, run the quick
-  // forecast check, and add any red it finds to the known red before picking the next. Stops after 2 clear routes.
+  // Adaptive search, three at a time: take the candidates whose straight path stays farthest from known red
+  // (shortest first among equals), route them together, run the quick forecast check, and add any red found
+  // to the known red before the next batch. Stops at 3 clear routes, or 1 clear route after 60 seconds.
   let left = [...singles, ...pairs];
-  const fastest = opts[0].route.minutes, seen = opts.map(o => o.route.P), raws = [];
+  const fastest = opts[0].route.minutes, seen = opts.map(o => o.route.P), raws = [], tS = Date.now();
   let calls = 0;
-  while (left.length && calls < 28 && raws.filter(r => !r.red).length < 2) {
+  const clear = () => raws.filter(r => !r.red).length;
+  while (left.length && calls < 30 && clear() < 3 && !(clear() >= 1 && Date.now() - tS > 60e3)) {
     left.forEach(c => c.lh = lineHot(c)); left.sort((a, b) => (a.lh - b.lh) || (a.r - b.r));
-    const c = left.shift(); calls++;
-    say(`Looking for a route with no warnings… checked ${calls}`);
-    const locs = [{lat:ctx.from.lat, lon:ctx.from.lon}, ...c.via.map(v => ({lat:v.lat, lon:v.lon, type:"through"})), {lat:ctx.to.lat, lon:ctx.to.lon}];
-    let raw; try { raw = (await routeRaw(locs, ctx.costing))[0]; } catch (e) { continue; }
-    if (raw.minutes > fastest*2.6) continue;
-    if ([...seen, ...raws.map(r => r.raw.shape)].some(sh => overlap(raw.shape, sh) > .8)) continue;
-    const redPts = await screenRaw(raw, t0, VEH[ctx.vk]);
-    hotS.push(...redPts);
-    raws.push({raw, via:c.via, red:redPts.length});
+    const batch = left.splice(0, 3); calls += batch.length;
+    say(`Looking for a shorter route with no warnings… checked ${calls}`);
+    const got = await Promise.all(batch.map(async c => {
+      const locs = [{lat:ctx.from.lat, lon:ctx.from.lon}, ...c.via.map(v => ({lat:v.lat, lon:v.lon, type:"through"})), {lat:ctx.to.lat, lon:ctx.to.lon}];
+      try { return {raw:(await routeRaw(locs, ctx.costing))[0], via:c.via}; } catch (e) { return null; }
+    }));
+    const fresh = [];
+    for (const g of got) {
+      if (!g || g.raw.minutes > fastest*2.6) continue;
+      if ([...seen, ...raws.map(r => r.raw.shape), ...fresh.map(r => r.raw.shape)].some(sh => overlap(g.raw.shape, sh) > .8)) continue;
+      fresh.push(g);
+    }
+    await Promise.all(fresh.map(async g => { const redPts = await screenRaw(g.raw, t0, VEH[ctx.vk]); hotS.push(...redPts); raws.push({...g, red:redPts.length}); }));
   }
   raws.sort((a, b) => (a.red - b.red) || (a.raw.minutes - b.raw.minutes));
   console.info("hodios-routes tried", calls, "kept", raws.map(r => `${r.via.map(v => v.name.split(",")[0]).join("+")} ${Math.round(r.raw.minutes)}min red=${r.red}`).join(" | "));

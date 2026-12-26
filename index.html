@@ -3,7 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Hodios</title>
+<title>Hodios · God of the Road</title>
+<meta name="description" content="Hodios: when to leave, which way to go. Route grades and the forecast at the hour you reach each mile.">
+<meta name="theme-color" content="#1f6f5c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Hodios">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -25,7 +32,7 @@
 
 <div class="wrap">
   <header>
-    <h1>Hodios <small>when to leave, which way to go</small></h1>
+    <h1 class="brand"><img src="icons/icon.svg" alt="" width="40" height="40"><span>Hodios <small>God of the Road · when to leave, which way to go</small></span></h1>
     <div class="actions" style="align-items:end">
       <label>Vehicle<select id="vehicle">
         <option value="tacoma">Tacoma 4WD</option><option value="tesla">Tesla Model 3</option></select></label>
@@ -65,14 +72,19 @@
           <button type="button" data-l="grade">Grade</button><button type="button" data-l="weather">Weather</button>
           <button type="button" data-l="wind">Wind</button><button type="button" data-l="combined" aria-pressed="true">All risks</button>
         </div>
-        <span class="note" id="route-sum"></span>
+        <div class="drive-time"><b id="p-dur"></b><span id="p-when"></span></div>
       </div>
-      <canvas id="profile" aria-label="Elevation profile colored by the selected layer, with the clock time you reach each point"></canvas>
+      <p class="note" id="route-sum" style="margin:4px 0 0"></p>
+      <div class="zoombar"><span class="note" id="zoom-note"></span>
+        <span class="actions"><button type="button" class="btn ghost sm" id="zoom-in" aria-label="Zoom in">Zoom +</button><button type="button" class="btn ghost sm" id="zoom-out" aria-label="Zoom out">Zoom −</button><button type="button" class="btn ghost sm" id="zoom-all" hidden>Whole route</button></span></div>
+      <div id="pwrap"><canvas id="profile" aria-label="Elevation profile colored by the selected layer, with the clock time you reach each point"></canvas>
+        <canvas id="pcur" aria-hidden="true"></canvas><div id="ptip" class="ptip" hidden></div></div>
       <div class="legend" id="legend"></div>
+      <div id="pdetail" class="pdetail" hidden></div>
     </article>
 
     <article class="panel depart" aria-label="Departure time">
-      <div class="when"><span>Leave <b id="dep-t"></b></span><span>Arrive <b id="arr-t"></b></span></div>
+      <div class="when"><span>Leave <b id="dep-t"></b></span><span class="dur"><b id="dur"></b> driving, no stops</span><span>Arrive <b id="arr-t"></b></span></div>
       <input type="range" id="slider" min="0" max="0" value="0" aria-label="Departure time">
       <div class="actions">
         <button class="btn" type="button" id="best">Best time</button>
@@ -92,8 +104,8 @@
 
     <article class="panel">
       <h2>Departure window</h2>
-      <p class="note" style="margin:0">One bar per departure hour for the next 7 days. Shorter bar = safer, quicker trip; color = the worst stretch on that trip. Tap a bar to pick that departure.</p>
-      <canvas id="win" aria-label="Departure window chart"></canvas>
+      <p class="note" style="margin:0">One bar per departure hour for the next 7 days. <b>Bar height = driving time</b> (no stops; snow and wind slow you down, so stormy hours run longer). <b>Color = the worst stretch</b> on that trip. Tap a bar to pick that departure.</p>
+      <div style="position:relative"><canvas id="win" aria-label="Departure window chart"></canvas><div id="wtip" class="ptip" hidden></div></div>
     </article>
 
     <article class="panel">
@@ -121,5 +133,7 @@
 <script src="js/briefing.js"></script>
 <script src="js/viz.js"></script>
 <script src="js/app.js"></script>
+<script src="js/explore.js"></script>
+<script>if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>
 </html>

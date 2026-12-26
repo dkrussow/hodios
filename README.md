@@ -21,3 +21,10 @@ routing and map © OpenStreetMap contributors via Valhalla. Pass notes are truck
 **Disclaimer:** Hodios estimates conditions from public data. It does not decide whether a road is safe.
 The driver is responsible for every driving decision, posted signs, chain controls and closures.
 Do not operate Hodios while driving.
+
+## Exploring a trip (v2.1)
+- Hover or tap the elevation profile: a bubble shows the half-mile grade, temperature, snow, wind direction and gusts, NWS alerts and the level at that mile, and an orange marker moves on the map. Hovering the route on the map moves the marker on the profile.
+- Numbered marks sit over each Caution or Warning stretch, with matching numbered pins on the map. Tap one for a detail box: steepest half and quarter mile, climb and descent, weather while you're there, mile-by-mile table, and links to NWS, Windy and a terrain map.
+- Zoom: drag across the profile, use Zoom + / Zoom −, or "Zoom to this stretch". Zoomed in on Grade, colors follow each half-mile grade.
+- Departure window bars: height = driving hours with no stops, color = worst stretch.
+- Installs as an app (manifest + icon in icons/).

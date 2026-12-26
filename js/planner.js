@@ -102,7 +102,8 @@ function conditions(m, bin, t){
   const night = sunAlt(bin.P[0], bin.P[1], t) < -0.83;
   let cl = Math.max(wl, wd);
   if (wl >= 2 && bin.gl >= 2) { cl = 3; why.push(`Snow or ice on a ${Math.abs(bin.grade).toFixed(0)}% grade`); }
-  return {wl, wd, cl, slow, night, why, tF, gust, snowHr, snow12};
+  const alerts = alertsAt(m.wx, bin.wp, t).map(a => a.event);
+  return {wl, wd, cl, slow, night, why, tF, gust, wind, dir, cross, headw, snowHr, snow6, snow12, snow24, rainHr, vis, ice, alerts};
 }
 
 /* Drive the route from departure t0, mile by mile, slowing for weather. */
