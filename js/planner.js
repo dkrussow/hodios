@@ -42,8 +42,9 @@ function buildModel(route, wx, veh){
     const mid = (a+b) >> 1, mile = d[mid]/M_PER_MI;
     let wp = wx.pts[0]; for (const p of wx.pts) if (Math.abs(p.mile-mile) < Math.abs(wp.mile-mile)) wp = p;
     const ag = Math.abs(g), gl = ag >= veh.grade[2] ? 3 : ag >= veh.grade[1] ? 2 : ag >= veh.grade[0] ? 1 : 0;
+    const av = (wx.avy || []).find(z => P[mid][0] >= z.bbox[0] && P[mid][0] <= z.bbox[1] && P[mid][1] >= z.bbox[2] && P[mid][1] <= z.bbox[3] && inPoly(P[mid], z.polys)) || null;
     bins.push({a, b, mile, from:d[a]/M_PER_MI, to:d[b]/M_PER_MI, P:P[mid], z:zmax, grade:g, gl,
-               head:bearing(P[a], P[b]), sec, wp, road:route.N[mid]||""});
+               head:bearing(P[a], P[b]), sec, wp, road:route.N[mid]||"", av});
   }
   const wxEnd = Math.min(...Object.values(wx.grids).map(gr => seriesEnd(gr.temperature)));
   return {bins, wx, veh, wxEnd, per, baseSec: bins.reduce((x, b) => x + b.sec, 0)};
@@ -88,9 +89,17 @@ function conditions(m, bin, t){
   for (const a of alertsAt(m.wx, bin.wp, t)) {
     const e = a.event;
     if (/Winter Storm Warning|Blizzard|Ice Storm/.test(e)) { wl = Math.max(wl, veh.trailer && (snowHr || snow12) ? 3 : 2); why.push("NWS " + e); }
+    else if (/Avalanche Warning/.test(e)) { wl = 3; why.push("NWS " + e); }
+    else if (/Avalanche/.test(e)) { wl = Math.max(wl, 2); why.push("NWS " + e); }
     else if (/Winter Weather Advisory|Freeze|Dense Fog/.test(e)) { wl = Math.max(wl, 1); why.push("NWS " + e); }
     else if (/High Wind Warning|Extreme Wind/.test(e)) { wd = Math.max(wd, veh.trailer ? 3 : 2); why.push("NWS " + e); }
     else if (/Wind Advisory/.test(e)) { wd = Math.max(wd, veh.trailer ? 2 : 1); why.push("NWS " + e); }
+  }
+  // avalanche center danger while its forecast is valid: High, Extreme or an avalanche warning = red
+  const av = bin.av;
+  if (av && t >= av.start - 12*H3 && t <= av.end) {
+    if (av.level >= 4 || av.warning) { wl = 3; why.push(`Avalanche danger ${av.warning ? "warning" : av.danger} (${av.name})`); }
+    else if (av.level === 3) { wl = Math.max(wl, 1); why.push(`Avalanche danger considerable (${av.name})`); }
   }
   let lvw = gust >= WIND_STEPS[2] ? 3 : gust >= WIND_STEPS[1] ? 2 : gust >= WIND_STEPS[0] ? 1 : 0;
   let cross = 0, headw = 0;

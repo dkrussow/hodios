@@ -116,5 +116,34 @@ async function fetchWeather(route, onProgress = () => {}){
     .filter(a => (a.geocode && a.geocode.UGC || []).some(z => zones.has(z)))
     .map(a => ({event:a.event, severity:a.severity, headline:a.headline, onset:Date.parse(a.onset||a.effective),
                 ends:Date.parse(a.ends||a.expires), ugc:a.geocode.UGC.filter(z => zones.has(z)), url:a["@id"]}));
-  return {fetchedAt: Date.now(), pts, grids, alerts, source:"National Weather Service api.weather.gov"};
+  onProgress("Checking avalanche centers…");
+  const avy = await avalancheZones(route);
+  return {fetchedAt: Date.now(), pts, grids, alerts, avy, source:"National Weather Service api.weather.gov"};
+}
+
+/* Avalanche danger from the avalanche centers (avalanche.org map layer): zones the route passes through. */
+let AVY = null;
+async function avalancheZones(route){
+  try {
+    if (!AVY || Date.now() - AVY.at > 3600e3) AVY = {at:Date.now(), j: await (await fetchRetry("https://api.avalanche.org/v2/public/products/map-layer", {}, 2)).json()};
+    const lat = route.P.map(p => p[0]), lon = route.P.map(p => p[1]);
+    const bb = [Math.min(...lat), Math.max(...lat), Math.min(...lon), Math.max(...lon)];
+    return AVY.j.features.filter(f => f.geometry && f.properties && !f.properties.off_season).map(f => {
+      const polys = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates, ring = polys.flat(2);
+      const b = [Math.min(...ring.map(c => c[1])), Math.max(...ring.map(c => c[1])), Math.min(...ring.map(c => c[0])), Math.max(...ring.map(c => c[0]))];
+      if (b[1] < bb[0] || b[0] > bb[1] || b[3] < bb[2] || b[2] > bb[3]) return null;
+      const p = f.properties, utc = x => x ? Date.parse(/Z|[+-]\d\d:?\d\d$/.test(x) ? x : x + "Z") : NaN;
+      return {name:p.name, center:p.center, level:+p.danger_level || 0, danger:p.danger, link:p.link, warning:!!(p.warning && p.warning.product),
+              start:utc(p.start_date), end:utc(p.end_date), bbox:b, polys};
+    }).filter(Boolean);
+  } catch (e) { console.warn("avalanche centers unavailable", e); return []; }
+}
+function inPoly(pt, polys){   // pt [lat, lon]; polys = GeoJSON MultiPolygon coordinates
+  const x = pt[1], y = pt[0];
+  for (const poly of polys) { let inside = false; const r = poly[0];
+    for (let i = 0, j = r.length-1; i < r.length; j = i++) {
+      const [xi, yi] = r[i], [xj, yj] = r[j];
+      if ((yi > y) !== (yj > y) && x < (xj-xi)*(y-yi)/(yj-yi) + xi) inside = !inside; }
+    if (inside) return true; }
+  return false;
 }

@@ -47,7 +47,7 @@
     </div>
     <label>Go through (optional, separate with ;)<input id="vias" placeholder="e.g. Reno, NV ; Winnemucca, NV" autocomplete="off"></label>
     <div class="actions"><button class="btn" id="go" type="submit">Plan</button>
-      <button class="btn ghost" type="button" id="sample">Try Colfax to Salt Lake City</button></div>
+      <button class="btn ghost" type="button" id="sample">Try Colfax to Salt Lake City (test the app)</button></div>
     <div class="status" id="status" role="status" aria-live="polite"></div>
   </form>
 
@@ -63,6 +63,7 @@
       </div>
     </article>
 
+    <div class="calcbar" id="calcbar" role="status" aria-live="polite" hidden><span class="spin" aria-hidden="true"></span><span><b id="calc-main"></b> <small id="calc-sub"></small></span></div>
     <div class="optrow" id="opts" role="group" aria-label="Route options"></div>
     <div id="map" aria-label="Route map"></div>
 
@@ -120,9 +121,11 @@
 
 <div class="driver" id="driver" hidden>
   <div class="top"><span>Hodios · driver</span><span id="d-clock"></span></div>
+  <div class="d-refresh"><button class="btn" type="button" id="d-ref">Refresh forecast</button><span id="d-age"></span></div>
   <div class="now" id="d-now"></div>
+  <div><canvas id="d-prof"></canvas></div>
   <div class="ahead" id="d-ahead"></div>
-  <div><canvas id="d-prof"></canvas><button class="btn" type="button" id="d-exit" style="width:100%;margin-top:10px">Exit driver mode</button></div>
+  <button class="btn" type="button" id="d-exit" style="width:100%">Exit driver mode</button>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

@@ -189,8 +189,24 @@ function renderDriver(){
   drawProfile(cv, route, m, live, "combined", "fill", [], m.bins[k].from);
 }
 $("#drive").addEventListener("click", () => {
-  $("#driver").hidden = false; renderDriver();
+  $("#driver").hidden = false; renderDriver(); renderAge();
   if (navigator.geolocation && !Q.get("atmile")) watch = navigator.geolocation.watchPosition(p => { here = [p.coords.latitude, p.coords.longitude]; renderDriver(); }, () => {}, {enableHighAccuracy:true});
+});
+/* refresh the forecast during a trip; the page suggests it every hour */
+function renderAge(){
+  if (!S.wx) return; const min = Math.round((Date.now() - S.wx.fetchedAt)/60e3), stale = min >= 60;
+  $(".d-refresh").classList.toggle("stale", stale);
+  $("#d-age").textContent = `Forecast from ${fmtT(S.wx.fetchedAt, false)}` + (stale ? ` (${min} min old). Please refresh.` : ". Refresh about every hour on the road.");
+}
+setInterval(() => { if (!$("#driver").hidden) renderAge(); }, 60e3);
+$("#d-ref").addEventListener("click", async () => {
+  const b = $("#d-ref"); b.disabled = true; b.textContent = "Refreshing…";
+  try {
+    GRID_CACHE.clear && GRID_CACHE.clear();
+    const wx = await fetchWeather(S.route); S.wx = wx; if (S.opts && S.opts[S.sel]) { S.opts[S.sel].wx = wx; S.opts[S.sel].models = {}; }
+    S.now = Date.now(); replan(S.sim ? S.sim.t0 : null); renderDriver();
+  } catch (e) { $("#d-age").textContent = "Couldn't refresh (no signal?). Try again in a few minutes."; b.textContent = "Refresh forecast"; b.disabled = false; return; }
+  b.textContent = "Refresh forecast"; b.disabled = false; renderAge();
 });
 $("#d-exit").addEventListener("click", () => { $("#driver").hidden = true; if (watch != null) navigator.geolocation.clearWatch(watch); });
 
@@ -217,7 +233,13 @@ async function plan(){
         if (opts.length === 1) { S.sel = 0; S.route = opts[0].route; S.wx = opts[0].wx; S.fitted = false; S.view = null; S.detail = null; S.cursor = null; $("#out").hidden = false; replan(t0); }
         else { renderOpts(); drawMap(); }
       };
-      S.opts = await buildOptions(S.ctx, t0, m => status(S.opts && S.opts.length ? "Route 1 ready. " + m : m));
+      S.opts = null;
+      const calc = m => { const n = S.opts ? S.opts.length : 0;
+        if (!n) { status(m); return; }
+        status(""); $("#calcbar").hidden = false;
+        $("#calc-main").textContent = `Route ${n} is ready to use. Calculating alternate route ${n + 1}…`;
+        $("#calc-sub").textContent = (n >= 2 ? "Looking for a route with no warnings. This can take a few minutes. " : "") + m; };
+      try { S.opts = await buildOptions(S.ctx, t0, calc); } finally { $("#calcbar").hidden = true; }
       console.info("hodios-timing all-options", Math.round(performance.now() - tA), "ms", S.opts.map(o => o.label).join(" | "));
       store.set("last", {from:$("#from").value, to:$("#to").value, vias:$("#vias").value});
     }

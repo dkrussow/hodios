@@ -27,9 +27,9 @@ input[type=range]{padding:0;height:36px;accent-color:var(--accent)}
 @media (max-width:560px){.brief .blk{grid-template-columns:1fr}.brief .x{grid-column:1}}
 .legend i.night{background:var(--night);border:1px solid var(--line)}
 /* driver mode: big, calm, three facts */
-.driver{position:fixed;inset:0;background:#0f1412;color:#eef3f0;z-index:30;display:grid;grid-template-rows:auto auto 1fr auto;gap:14px;padding:max(18px,env(safe-area-inset-top)) 18px 18px}
+.driver{position:fixed;inset:0;height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#0f1412;color:#eef3f0;z-index:30;display:grid;grid-template-rows:none;align-content:start;gap:12px;padding:max(14px,env(safe-area-inset-top)) 16px calc(90px + env(safe-area-inset-bottom))}
 .driver .top{display:flex;justify-content:space-between;align-items:center;font:700 1.1rem var(--display);letter-spacing:.08em;text-transform:uppercase;color:#9fb0a8}
-.driver .now{font:700 2.6rem/1.05 var(--display);letter-spacing:.02em}
+.driver .now{font:700 2.3rem/1.05 var(--display);letter-spacing:.02em}
 .driver .now small{display:block;font:600 1.2rem var(--body);color:#c4d0ca;margin-top:6px}
 .driver .ahead{display:grid;gap:10px;align-content:start}
 .driver .row{display:grid;grid-template-columns:14px 1fr auto;gap:12px;align-items:center;background:#1a211e;border-radius:12px;padding:14px;font-size:1.25rem}
@@ -77,3 +77,11 @@ canvas#profile{touch-action:pan-y}
 .pdetail details{margin-top:8px} .pdetail summary{cursor:pointer;font-weight:600}
 @media (max-width:560px){.drive-time b{font-size:1.5rem}.depart .when .dur b{font-size:1.2rem}.depart .when .dur{order:3;width:100%;text-align:center}}
 .brand{display:flex;align-items:center;gap:10px}.brand img{border-radius:9px;flex:none}
+
+.d-refresh{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.d-refresh .btn{padding:10px 14px;font-size:1rem} .d-refresh span{color:#c4d0ca;font-size:1rem}
+.d-refresh.stale span{color:#ffb36b;font-weight:600} .d-refresh.stale .btn{background:#e07b1a}
+.calcbar{position:sticky;top:0;z-index:7;display:flex;gap:10px;align-items:center;background:#fff8e6;border:1px solid #e9c46a;border-radius:10px;padding:10px 12px;box-shadow:0 4px 12px rgba(0,0,0,.08)}
+.calcbar small{color:var(--muted)}
+.spin{width:16px;height:16px;border:3px solid #e9c46a;border-top-color:var(--accent);border-radius:50%;animation:sp 1s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
