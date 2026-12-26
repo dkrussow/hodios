@@ -57,6 +57,7 @@ async function tile(name){
   return tiles.get(name);
 }
 /* Elevation blocks already read are kept on this device (IndexedDB), so a road seen once loads instantly next time. */
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // ask the browser not to clear saved elevation
 const idb = (() => { let db = null;
   const open = () => db || (db = new Promise(ok => { try { const r = indexedDB.open("hodios", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("blk"); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch (e) { ok(null); } }));

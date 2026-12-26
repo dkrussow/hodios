@@ -103,8 +103,9 @@
     </article>
 
     <article class="panel">
-      <h2>Departure window</h2>
-      <p class="note" style="margin:0">One bar per departure hour for the next 7 days. <b>Bar height = driving time</b> (no stops; snow and wind slow you down, so stormy hours run longer). <b>Color = the worst stretch</b> on that trip. Tap a bar to pick that departure.</p>
+      <div class="toolbar"><h2>Departure window</h2>
+        <div class="seg" role="group" aria-label="Bar height shows" id="barmode"><button type="button" data-b="hours" aria-pressed="true">Driving time</button><button type="button" data-b="risk">Risk score</button></div></div>
+      <p class="note" style="margin:0" id="barnote"></p>
       <div style="position:relative"><canvas id="win" aria-label="Departure window chart"></canvas><div id="wtip" class="ptip" hidden></div></div>
     </article>
 

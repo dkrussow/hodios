@@ -148,29 +148,31 @@ function drawWindow(cv, m, runs, selT0, opts = {}){
 }
 
 /* One bar per departure hour. Height = driving hours (no stops), color = worst stretch on that trip. */
-function drawStrip(cv, runs, selT0){
+function drawStrip(cv, runs, selT0, mode = "hours"){
+  const risk = mode === "risk", val = r => risk ? (isFinite(r.score) ? r.score : NaN) : r.hours;
   CSSEL = document.documentElement; const {c, W, H} = setupCanvas(cv);
   const L = 40, R = 8, T = 26, B = 34, n = runs.length, bw = (W-L-R)/n;
-  const hrs = runs.map(r => r.hours), mn = Math.max(0, Math.floor(Math.min(...hrs) - 1)), mx = Math.ceil(Math.max(...hrs));
+  const hrs = runs.map(val).filter(isFinite);
+  const mn = risk ? 0 : Math.max(0, Math.floor(Math.min(...hrs) - 1)), mx = risk ? Math.max(1, Math.ceil(Math.max(...hrs)/10)*10) : Math.ceil(Math.max(...hrs));
   const Y = h => H-B - (H-T-B)*(h-mn)/Math.max(1, mx-mn);
   const mono = cssv("--mono") || "monospace"; c.font = `11px ${mono}`;
-  const st = mx - mn > 8 ? 2 : 1;
+  const st = risk ? Math.max(10, Math.ceil(mx/5/10)*10) : mx - mn > 8 ? 2 : 1;
   c.strokeStyle = cssv("--line"); c.fillStyle = cssv("--muted"); c.lineWidth = 1;
-  for (let h = Math.ceil(mn/st)*st; h <= mx; h += st) { c.beginPath(); c.moveTo(L, Y(h)); c.lineTo(W-R, Y(h)); c.stroke(); c.fillText(h + " h", 4, Y(h)+4); }
+  for (let h = Math.ceil(mn/st)*st; h <= mx; h += st) { c.beginPath(); c.moveTo(L, Y(h)); c.lineTo(W-R, Y(h)); c.stroke(); c.fillText(risk ? String(h) : h + " h", 4, Y(h)+4); }
   runs.forEach((r, i) => {
-    const y = Y(r.hours);
+    const y = isFinite(val(r)) ? Y(val(r)) : T;
     c.fillStyle = colOf(r.nodata ? -1 : r.worst); c.fillRect(L + i*bw, y, Math.max(1, bw-.6), H-B-y);
     const dt = new Date(r.t0);
     if (dt.getHours() === 0) { c.fillStyle = cssv("--muted"); c.fillRect(L + i*bw, T, 1, H-B-T+4);
       c.fillStyle = cssv("--fg"); c.fillText(dt.toLocaleDateString("en-US", {weekday:"short", day:"numeric"}), L + i*bw + 3, H-B+14); }
   });
   const sel = runs.findIndex(r => r.t0 === selT0);
-  if (sel >= 0) { const r = runs[sel], y = Y(r.hours); c.strokeStyle = cssv("--fg"); c.lineWidth = 2; c.strokeRect(L + sel*bw - 1, y - 1, bw + 1, H-B-y+1);
-    c.font = `700 12px ${mono}`; const lab = fmtDur(r.hours), tw = c.measureText(lab).width + 10;
+  if (sel >= 0) { const r = runs[sel], y = isFinite(val(r)) ? Y(val(r)) : T; c.strokeStyle = cssv("--fg"); c.lineWidth = 2; c.strokeRect(L + sel*bw - 1, y - 1, bw + 1, H-B-y+1);
+    c.font = `700 12px ${mono}`; const lab = risk ? (isFinite(r.score) ? "risk " + Math.round(r.score) : "no data") : fmtDur(r.hours), tw = c.measureText(lab).width + 10;
     const lx = Math.max(L, Math.min(W-R-tw, L + sel*bw + bw/2 - tw/2)), ly = Math.max(0, y - 22);
     c.fillStyle = cssv("--fg"); c.fillRect(lx, ly, tw, 17); c.fillStyle = cssv("--panel") || "#fff"; c.fillText(lab, lx + 5, ly + 13); }
   c.font = `11px ${mono}`; c.fillStyle = cssv("--muted");
-  c.fillText("bar height = driving hours, no stops · color = worst stretch · outlined = selected", L, H-3);
+  c.fillText(risk ? "bar height = risk score (taller = riskier) · color = worst stretch · outlined = selected" : "bar height = driving hours, no stops · color = worst stretch · outlined = selected", L, H-3);
   return {runAt: x => runs[Math.max(0, Math.min(n-1, Math.floor((x-L)/bw)))]};
 }
 

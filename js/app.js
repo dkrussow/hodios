@@ -74,10 +74,15 @@ function renderAll(){
     d.innerHTML = `<span class="t"></span><span class="w"></span><span class="x"></span>`;
     d.querySelector(".t").textContent = b.when; d.querySelector(".w").textContent = `${b.where} · ${b.miles}`; d.querySelector(".x").textContent = b.text;
     return d; }));
-  const win = drawStrip($("#win"), S.runs, sim.t0);
+  const bm = S.bars || "hours";
+  $("#barnote").innerHTML = "One bar per departure hour for the next 7 days. " + (bm === "risk"
+    ? "<b>Bar height = risk score</b>: miles in Caution and Warning weigh most, plus a little for driving time and darkness. Shorter is safer. "
+    : "<b>Bar height = driving time</b> (no stops; snow and wind slow you down, so stormy hours run longer). ") +
+    "<b>Color = the worst stretch</b> on that trip. Tap a bar to pick that departure.";
+  const win = drawStrip($("#win"), S.runs, sim.t0, bm);
   $("#win").onclick = e => pick(win.runAt(e.offsetX).t0);
   $("#win").onmousemove = e => { const r = win.runAt(e.offsetX), tip = $("#wtip");
-    tip.innerHTML = `<div><b>Leave ${fmtT(r.t0)}</b></div><div>${fmtDur(r.hours)} driving, arrive ${fmtT(r.arrive, false)}</div><div><span class="lv l${r.nodata ? -1 : r.worst}">${r.nodata ? "No data" : LEVEL[r.worst]}</span> worst stretch</div>`;
+    tip.innerHTML = `<div><b>Leave ${fmtT(r.t0)}</b></div><div>${fmtDur(r.hours)} driving, arrive ${fmtT(r.arrive, false)}${isFinite(r.score) ? ` · risk ${Math.round(r.score)}` : ""}</div><div><span class="lv l${r.nodata ? -1 : r.worst}">${r.nodata ? "No data" : LEVEL[r.worst]}</span> worst stretch</div>`;
     tip.hidden = false; tip.style.left = Math.min(e.offsetX + 12, $("#win").clientWidth - tip.offsetWidth) + "px"; tip.style.top = "0px"; };
   $("#win").onmouseleave = () => $("#wtip").hidden = true;
   const lg = S.layer === "grade"
@@ -99,6 +104,10 @@ function pick(t0){
 $("#slider").addEventListener("input", e => pick(S.cand[+e.target.value]));
 $("#layers").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
   for (const x of $("#layers").children) x.setAttribute("aria-pressed", x === b); S.layer = b.dataset.l; renderAll(); });
+S.bars = store.get("bars", "hours");
+for (const x of $("#barmode").children) x.setAttribute("aria-pressed", x.dataset.b === S.bars);
+$("#barmode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  for (const x of $("#barmode").children) x.setAttribute("aria-pressed", x === b); S.bars = b.dataset.b; store.set("bars", S.bars); if (S.sim) renderAll(); });
 $("#now").addEventListener("click", () => pick(S.cand[0]));
 $("#reselect").addEventListener("click", async () => {
   if (!S.ctx) { $("#plan-form").scrollIntoView({behavior:"smooth"}); return; }
