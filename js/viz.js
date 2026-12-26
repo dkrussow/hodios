@@ -9,6 +9,7 @@ function setupCanvas(cv){
 }
 function levelOf(layer, bin, r){
   if (layer === "grade") return bin.gl;
+  if (layer === "support") return bin.sl ?? -1;
   if (!r || r.nodata) return -1;
   return layer === "weather" ? r.wl : layer === "wind" ? r.wd : r.cl;
 }
