@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>build elevation pack</title>
+<script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+<script src="../js/core.js"></script>
+<script>
+/* Builds data/elev/<corridor>.json: points every ~50 m along a highway with USGS 1/3" elevation (raw, meters).
+   Encoding: flat array of deltas [dLat*1e5, dLon*1e5, dElev*10] starting from 0,0,0. */
+async function buildCorridor(name, pts){
+  const out = [];
+  for (let i = 0; i < pts.length-1; i++) {
+    const r = await postJSON(VAL+"/route", {locations:[{lat:pts[i][0],lon:pts[i][1]},{lat:pts[i+1][0],lon:pts[i+1][1]}], costing:"auto", costing_options:COSTING.auto});
+    const shp = decode6(r.trip.legs[0].shape);
+    let acc = 0, next = 0;
+    for (let k = 0; k < shp.length; k++) {
+      if (k) { const seg = hav(shp[k-1], shp[k]);
+        while (next < acc + seg) { const t = (next-acc)/seg; out.push([shp[k-1][0]+t*(shp[k][0]-shp[k-1][0]), shp[k-1][1]+t*(shp[k][1]-shp[k-1][1])]); next += 50; }
+        acc += seg; }
+    }
+  }
+  console.log(name, 'points', out.length);
+  const z = await elevations(out, msg => { window.__prog = name + ': ' + msg; });
+  const enc = []; let a = 0, b = 0, c = 0;
+  out.forEach((p, i) => { const la = Math.round(p[0]*1e5), lo = Math.round(p[1]*1e5), e = isNaN(z[i]) ? -9999 : Math.round(z[i]*10);
+    enc.push(la-a, lo-b, e-c); a = la; b = lo; c = e; });
+  let s = 90, w = 180, n = -90, ea = -180; for (const p of out) { s = Math.min(s,p[0]); n = Math.max(n,p[0]); w = Math.min(w,p[1]); ea = Math.max(ea,p[1]); }
+  return JSON.stringify({name, n:out.length, bbox:[s-.01, w-.01, n+.01, ea+.01], d:enc});
+}
+</script>

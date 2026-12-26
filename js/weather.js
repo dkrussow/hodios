@@ -73,28 +73,39 @@ async function pool(items, size, fn){
   return out;
 }
 
+const GRID_CACHE = new Map();   // forecasts already read this visit, reused for alternate routes for up to an hour
+/* Forecast-point metadata for a lat/lon (kept on the device), and a gridpoint forecast (kept for an hour). */
+async function pointMeta(la, lo){
+  const key = `${la.toFixed(3)},${lo.toFixed(3)}`;
+  let meta = store.get("pt:"+key, null);
+  if (!meta) {
+    const p = (await nwsJSON(`${NWS}/points/${key}`)).properties;
+    const rl = p.relativeLocation && p.relativeLocation.properties;
+    meta = {grid:`${p.gridId}/${p.gridX},${p.gridY}`, zone:(p.forecastZone||"").split("/").pop(), county:(p.county||"").split("/").pop(),
+            place: rl ? `${rl.city}, ${rl.state}` : "", tz:p.timeZone};
+    store.set("pt:"+key, meta);
+  }
+  return meta;
+}
+async function gridData(g){
+  const hit = GRID_CACHE.get(g);
+  if (hit && Date.now() - hit.at < 3600e3) return hit.v;
+  const v = parseGrid((await nwsJSON(`${NWS}/gridpoints/${g}`)).properties);
+  GRID_CACHE.set(g, {at:Date.now(), v}); return v;
+}
 /* Fetch everything the planner needs for a route. Returns a plain object that can be saved as a fixture. */
 async function fetchWeather(route, onProgress = () => {}){
   const idx = wxSampleIdx(route);
   let done = 0;
-  const pts = await pool(idx, 4, async i => {
-    const [la, lo] = route.P[i];
-    const key = `${la.toFixed(3)},${lo.toFixed(3)}`;
-    let meta = store.get("pt:"+key, null);
-    if (!meta) {
-      const p = (await nwsJSON(`${NWS}/points/${key}`)).properties;
-      const rl = p.relativeLocation && p.relativeLocation.properties;
-      meta = {grid:`${p.gridId}/${p.gridX},${p.gridY}`, zone:(p.forecastZone||"").split("/").pop(), county:(p.county||"").split("/").pop(),
-              place: rl ? `${rl.city}, ${rl.state}` : "", tz:p.timeZone};
-      store.set("pt:"+key, meta);
-    }
+  const pts = await pool(idx, 6, async i => {
+    const [la, lo] = route.P[i], meta = await pointMeta(la, lo);
     onProgress(`Finding forecast points… ${++done} of ${idx.length}`);
     return {i, mile: route.d[i]/M_PER_MI, lat:la, lon:lo, ...meta};
   });
   const grids = {}; done = 0;
   const uniq = [...new Set(pts.map(p => p.grid))];
-  await pool(uniq, 4, async g => {
-    grids[g] = parseGrid((await nwsJSON(`${NWS}/gridpoints/${g}`)).properties);
+  await pool(uniq, 6, async g => {
+    grids[g] = await gridData(g);
     onProgress(`Reading NWS forecasts… ${++done} of ${uniq.length}`);
   });
   const states = [...new Set(pts.map(p => p.zone.slice(0,2)).filter(Boolean))];

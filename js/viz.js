@@ -86,7 +86,7 @@ function drawProfile(cv, route, m, sim, layer, style = "line", labels = [], youM
 
 /* Departure window heatmap: rows = departures, columns = 5-mile groups, color = worst level there. */
 function drawWindow(cv, m, runs, selT0, opts = {}){
-  const {c, W, H} = setupCanvas(cv);
+  CSSEL = document.documentElement; const {c, W, H} = setupCanvas(cv);
   const L = 92, R = 8, T = 6, B = 18, nR = runs.length, grp = 5;
   const nC = Math.ceil(m.bins.length/grp), cw = (W-L-R)/nC, rh = (H-T-B)/nR;
   const mono = cssv("--mono") || "monospace";
@@ -110,7 +110,7 @@ function drawWindow(cv, m, runs, selT0, opts = {}){
 
 /* Alternative: one bar per departure hour, colored by worst level, height by risk score. */
 function drawStrip(cv, runs, selT0){
-  const {c, W, H} = setupCanvas(cv);
+  CSSEL = document.documentElement; const {c, W, H} = setupCanvas(cv);
   const L = 8, R = 8, T = 8, B = 30, n = runs.length, bw = (W-L-R)/n;
   const finite = runs.filter(r => isFinite(r.score)).map(r => r.score), mx = Math.max(...finite, 1), mn = Math.min(...finite, 0);
   c.font = `11px ${cssv("--mono") || "monospace"}`;
@@ -122,7 +122,8 @@ function drawStrip(cv, runs, selT0){
       c.fillStyle = cssv("--fg"); c.fillText(dt.toLocaleDateString("en-US", {weekday:"short", day:"numeric"}), L + i*bw + 3, H-14); }
     if (r.t0 === selT0) { c.strokeStyle = cssv("--fg"); c.lineWidth = 2; c.strokeRect(L + i*bw - 1, T, bw + 1, H-B-T); }
   });
-  c.fillStyle = cssv("--muted"); c.fillText("taller = riskier trip · color = worst stretch", L, H-2);
+  c.fillStyle = cssv("--muted"); c.fillText("taller = riskier trip · color = worst stretch · outlined = selected", L, H-2);
+  return {runAt: x => runs[Math.max(0, Math.min(n-1, Math.floor((x-L)/bw)))]};
 }
 
 /* Alternative: calendar grid, days down, departure hour across. */

@@ -25,6 +25,9 @@ function drawMap(){
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:17, attribution:"© OpenStreetMap contributors"}).addTo(map); }
   mapLines.forEach(l => l.remove()); mapMarks.forEach(l => l.remove()); mapLines = []; mapMarks = [];
   const {route, m, sim} = S;
+  (S.opts || []).forEach((o, k) => { if (k === S.sel) return;
+    const l = L.polyline(o.route.P.filter((_, i) => i % 6 === 0), {color:"#6b7570", weight:5, opacity:.55, dashArray:"6 6"}).addTo(map);
+    l.bindTooltip(`Route ${k+1}: ${o.label}`); l.on("click", () => selectOption(k)); mapLines.push(l); });
   m.bins.forEach((b, i) => {
     const pts = route.P.slice(b.a, b.b+1).filter((_, k) => k % 3 === 0).concat([route.P[b.b]]);
     mapLines.push(L.polyline(pts, {color:colOf(levelOf(S.layer, b, sim.bins[i])), weight:6, opacity:.9}).addTo(map));
@@ -33,12 +36,28 @@ function drawMap(){
     .bindTooltip(`${h.p.name} · towing: ${h.p.tow}`).addTo(map));
   mapMarks.push(L.circleMarker(route.P[0], {radius:7, color:"#1f6f5c", fillOpacity:1}).addTo(map));
   mapMarks.push(L.circleMarker(route.P[route.P.length-1], {radius:7, color:"#1d2420", fillOpacity:1}).addTo(map));
-  if (!S.fitted) { map.invalidateSize(); map.fitBounds(L.latLngBounds(route.P.filter((_, i) => i % 20 === 0)), {padding:[16,16]}); S.fitted = true; }
+  if (!S.fitted) { map.invalidateSize(); map.fitBounds(L.latLngBounds((S.opts || [{route}]).flatMap(o => o.route.P.filter((_, i) => i % 40 === 0))), {padding:[16,16]}); S.fitted = true; }
 }
 
 /* ---------- render everything for the selected departure ---------- */
+function renderOpts(){
+  const vk = vehKey();
+  $("#opts").replaceChildren(...(S.opts || []).map((o, k) => {
+    const m = optionModel(o, vk), sim = simulate(m, S.sim.t0), rm = redMiles(m, sim), lv = sim.nodata ? -1 : Math.max(sim.worst, rm > 0 ? 3 : 0);
+    const b = document.createElement("button"); b.type = "button"; b.className = "opt-card l" + lv; b.setAttribute("aria-pressed", k === S.sel);
+    b.innerHTML = "<b></b><span class=a></span><span class=c></span>";
+    b.querySelector("b").textContent = `Route ${k+1} · ${o.label}`;
+    b.querySelector(".a").textContent = `${o.route.miles.toFixed(0)} mi · ${fmtDur(sim.hours)} · ${o.route.roads.slice(0, 4).join(", ")}`;
+    b.querySelector(".c").textContent = rm > 0.5 ? `${LEVEL[3]}: ${rm.toFixed(0)} mi of red at this departure` : `${LEVEL[Math.max(0, lv)]} at this departure`;
+    b.onclick = () => selectOption(k); return b; }));
+}
+function selectOption(k){
+  const o = S.opts[k]; S.sel = k; S.route = o.route; S.wx = o.wx; S.fitted = true;
+  replan(S.sim ? S.sim.t0 : null);
+}
 function renderAll(){
   const {route, m, sim} = S;
+  renderOpts();
   drawProfile($("#profile"), route, m, sim, S.layer, S.style, profileLabels(route));
   drawMap();
   const sb = shortBriefing(m, sim);
@@ -53,8 +72,8 @@ function renderAll(){
     d.innerHTML = `<span class="t"></span><span class="w"></span><span class="x"></span>`;
     d.querySelector(".t").textContent = b.when; d.querySelector(".w").textContent = `${b.where} · ${b.miles}`; d.querySelector(".x").textContent = b.text;
     return d; }));
-  const win = drawWindow($("#win"), m, S.runs.filter((_, i) => i % 3 === 0 || S.runs[i].t0 === sim.t0), sim.t0);
-  $("#win").onclick = e => { const r = win.rowAt(e.offsetY); pick(r.t0); };
+  const win = drawStrip($("#win"), S.runs, sim.t0);
+  $("#win").onclick = e => pick(win.runAt(e.offsetX).t0);
   const lg = S.layer === "grade"
     ? [`under ${m.veh.grade[0]}%`, `${m.veh.grade[0]}–${m.veh.grade[1]}%`, `${m.veh.grade[1]}–${m.veh.grade[2]}%`, `${m.veh.grade[2]}% and over`]
     : S.layer === "wind" ? ["gusts under 25 mph", "25–35: fuel, annoyance", "35–45: affects driving", "45+ or trailer crosswind 35+"]
@@ -75,7 +94,15 @@ $("#slider").addEventListener("input", e => pick(S.cand[+e.target.value]));
 $("#layers").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
   for (const x of $("#layers").children) x.setAttribute("aria-pressed", x === b); S.layer = b.dataset.l; renderAll(); });
 $("#now").addEventListener("click", () => pick(S.cand[0]));
-$("#reselect").addEventListener("click", () => { $("#plan-form").scrollIntoView({behavior:"smooth"}); $("#vias").focus(); });
+$("#reselect").addEventListener("click", async () => {
+  if (!S.ctx) { $("#plan-form").scrollIntoView({behavior:"smooth"}); return; }
+  $("#reselect").disabled = true; S.ctx.vk = vehKey();
+  try { const o = await findClear(S.opts, S.ctx, S.sim.t0, m => status(m));
+    status(o ? "" : "Every route already shown is free of red at this departure.");
+    if (o) { S.fitted = false; selectOption(S.opts.indexOf(o)); }
+  } catch (e) { status(e.message || String(e), true); }
+  finally { $("#reselect").disabled = false; }
+});
 $("#best").addEventListener("click", () => {
   const mode = document.querySelector("input[name=mode]:checked").value, v = id => $(id).value ? Date.parse($(id).value) : undefined;
   const b = bestTime(S.m, {mode, earliest: v("#earliest") || S.now, latest: v("#latest"), arriveBy: v("#arriveby")});
@@ -161,14 +188,22 @@ async function plan(){
     if (fx) {
       status("Loading saved test snapshot…");
       const j = await (await fetch(`fixtures/${fx}.json`)).json();
-      await passesReady; S.route = j.route; S.wx = j.wx; S.now = j.wx.fetchedAt;
+      await passesReady; S.route = j.route; S.wx = j.wx; S.now = j.wx.fetchedAt; S.opts = [{label:"Fastest", route:j.route, wx:j.wx, models:{}}]; S.sel = 0;
       $("#from").value = j.fromQ; $("#to").value = j.toQ;
     } else {
       status("Finding places…");
       const from = await geoOrHere($("#from").value), to = await geocode($("#to").value);
       const vias = []; for (const v of $("#vias").value.split(";").map(s => s.trim()).filter(Boolean).slice(0, 3)) vias.push(await geocode(v));
-      S.route = await planRoute(from, to, vias, VEH[vehKey()].costing, status);
-      S.wx = await fetchWeather(S.route, status); S.now = Date.now();
+      S.now = Date.now();
+      S.ctx = {from, to, vias, costing:VEH[vehKey()].costing, vk:vehKey()};
+      const t0 = Q.get("dep") ? +Q.get("dep") : Math.ceil(S.now/H3)*H3, tA = performance.now();
+      S.ctx.onAdd = opts => {          // show route 1 as soon as it's ready; later routes appear as cards when found
+        S.opts = opts;
+        if (opts.length === 1) { S.sel = 0; S.route = opts[0].route; S.wx = opts[0].wx; S.fitted = false; $("#out").hidden = false; replan(t0); }
+        else { renderOpts(); drawMap(); }
+      };
+      S.opts = await buildOptions(S.ctx, t0, m => status(S.opts && S.opts.length ? "Route 1 ready. " + m : m));
+      console.info("hodios-timing all-options", Math.round(performance.now() - tA), "ms", S.opts.map(o => o.label).join(" | "));
       store.set("last", {from:$("#from").value, to:$("#to").value, vias:$("#vias").value});
     }
     S.fitted = false; replan(Q.get("dep") ? +Q.get("dep") : null);

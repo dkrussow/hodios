@@ -3,7 +3,7 @@
 .wrap{max-width:1000px}
 #map{height:300px;border-radius:10px;border:1px solid var(--line);z-index:0}
 @media (min-width:900px){#map{height:360px}}
-canvas#profile{height:260px} canvas#win{height:300px}
+canvas#profile{height:260px} canvas#win{height:220px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{background:var(--panel);color:var(--muted);border:0;border-right:1px solid var(--line);font:600 .95rem var(--display);letter-spacing:.06em;text-transform:uppercase;padding:8px 12px;cursor:pointer}
 .seg button:last-child{border-right:0}
@@ -45,3 +45,10 @@ input[type=range]{padding:0;height:36px;accent-color:var(--accent)}
   .depart .btn{padding:8px 10px;font-size:.9rem}
   .depart .actions{flex-wrap:nowrap}
 }
+
+.optrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.opt-card{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:10px;padding:10px 12px;text-align:left;cursor:pointer;font:inherit;color:var(--fg);display:grid;gap:2px}
+.opt-card[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
+.opt-card.l0{border-left-color:var(--lv0)} .opt-card.l1{border-left-color:var(--lv1)} .opt-card.l2{border-left-color:var(--lv2)} .opt-card.l3{border-left-color:var(--lv3)}
+.opt-card b{font:700 1.05rem var(--display);letter-spacing:.04em;text-transform:uppercase}
+.opt-card span{font-size:.85rem;color:var(--muted)}

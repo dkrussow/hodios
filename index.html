@@ -56,6 +56,7 @@
       </div>
     </article>
 
+    <div class="optrow" id="opts" role="group" aria-label="Route options"></div>
     <div id="map" aria-label="Route map"></div>
 
     <article class="panel">
@@ -76,7 +77,7 @@
       <div class="actions">
         <button class="btn" type="button" id="best">Best time</button>
         <button class="btn ghost" type="button" id="now">Leave now</button>
-        <button class="btn ghost" type="button" id="reselect">Reselect route</button>
+        <button class="btn ghost" type="button" id="reselect">Find a route with no warnings</button>
       </div>
       <details><summary>Best time options</summary>
         <div class="opts">
@@ -91,7 +92,7 @@
 
     <article class="panel">
       <h2>Departure window</h2>
-      <p class="note" style="margin:0">Each row is a departure time; color shows conditions where you'd be at each mile. Clear stripes are good windows. Tap a row to pick it.</p>
+      <p class="note" style="margin:0">One bar per departure hour for the next 7 days. Shorter bar = safer, quicker trip; color = the worst stretch on that trip. Tap a bar to pick that departure.</p>
       <canvas id="win" aria-label="Departure window chart"></canvas>
     </article>
 
@@ -116,6 +117,7 @@
 <script src="js/core.js"></script>
 <script src="js/weather.js"></script>
 <script src="js/planner.js"></script>
+<script src="js/routes.js"></script>
 <script src="js/briefing.js"></script>
 <script src="js/viz.js"></script>
 <script src="js/app.js"></script>

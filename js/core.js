@@ -10,10 +10,13 @@ async function postJSON(url, body){const r=await fetch(url,{method:"POST",header
 async function geocode(q){
   const m = q.trim().match(/^(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)$/);
   if (m) return {lat:+m[1], lon:+m[3], name:q};
+  const ck = "geo:" + q.trim().toLowerCase(), hit = store.get(ck, null);   // places looked up once are kept on the device
+  if (hit) return hit;
   const u = "https://nominatim.openstreetmap.org/search?" + new URLSearchParams({q, format:"json", limit:1, countrycodes:"us"});
-  const r = await (await fetch(u)).json();
+  let r; try { r = await (await fetch(u)).json(); } catch (e) { throw new Error("The place search is busy. Wait a minute and try again, or type coordinates like 39.10,-120.95."); }
   if (!r.length) throw new Error(`Couldn't find "${q}". Try adding the state, like "Truckee, CA".`);
-  return {lat:+r[0].lat, lon:+r[0].lon, name:r[0].display_name.split(",").slice(0,2).join(",")};
+  const out = {lat:+r[0].lat, lon:+r[0].lon, name:r[0].display_name.split(",").slice(0,2).join(",")};
+  store.set(ck, out); return out;
 }
 function myLocation(){
   return new Promise((ok, no) => {
@@ -36,47 +39,95 @@ async function tile(name){
   })());
   return tiles.get(name);
 }
-async function block(name, t, bx, by){
+/* Elevation blocks already read are kept on this device (IndexedDB), so a road seen once loads instantly next time. */
+const idb = (() => { let db = null;
+  const open = () => db || (db = new Promise(ok => { try { const r = indexedDB.open("hodios", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("blk"); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch (e) { ok(null); } }));
+  return {
+    async get(k){ const d = await open(); if (!d) return null; return new Promise(ok => { try { const q = d.transaction("blk").objectStore("blk").get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); } catch (e) { ok(null); } }); },
+    async put(k, v){ const d = await open(); if (!d) return; try { d.transaction("blk", "readwrite").objectStore("blk").put(v, k); } catch (e) {} },
+  };
+})();
+async function block(name, tileP, bx, by){
   const k = `${name}/${bx}/${by}`;
   if (!blocks.has(k)) blocks.set(k, (async () => {
+    const hit = await idb.get(k); if (hit) return hit;
+    const t = await tileP;
     const c0=bx*BLK, r0=by*BLK, c1=Math.min(t.w,c0+BLK+1), r1=Math.min(t.h,r0+BLK+1);
     const ras = await t.img.readRasters({window:[c0,r0,c1,r1], samples:[0], interleave:true});
-    return {c0, r0, w:c1-c0, data:ras};
+    const v = {c0, r0, w:c1-c0, data:Float32Array.from(ras)}; idb.put(k, v); return v;
   })());
   return blocks.get(k);
 }
+/* Tile geometry is fixed (1x1 degree, 10812 px + 6 px overlap), so block ids can be found without opening the tile. */
+const T13 = {px:10812, ov:6};
 async function elevations(pts, onProgress){
   const out = new Float64Array(pts.length).fill(NaN);
-  const jobs = new Map();
+  const fromPack = await packElevations(pts, out);
+  const groups = new Map();
   pts.forEach(([la, lo], i) => {
+    if (!isNaN(out[i])) return;
     const name = `n${String(Math.ceil(la)).padStart(2,"0")}w${String(Math.ceil(-lo)).padStart(3,"0")}`;
-    (jobs.get(name) || jobs.set(name, []).get(name)).push(i);
+    const rx = 1/10800, x0 = Math.floor(lo) - T13.ov*rx, y1 = Math.ceil(la) + T13.ov*rx;
+    const c = (lo-x0)/rx - .5, r = (y1-la)/rx - .5;
+    const bx = Math.floor(Math.floor(c)/BLK), by = Math.floor(Math.floor(r)/BLK), k = `${name}|${bx}|${by}`;
+    (groups.get(k) || groups.set(k, []).get(k)).push([i, c, r]);
   });
-  let done = 0;
-  for (const [name, idx] of jobs) {
-    const t = await tile(name);
-    const groups = new Map();
-    for (const i of idx) {
-      const c = (pts[i][1]-t.x0)/t.rx - .5, r = (t.y1-pts[i][0])/t.ry - .5;
-      const bx = Math.floor(Math.floor(c)/BLK), by = Math.floor(Math.floor(r)/BLK);
-      const k = bx+","+by; (groups.get(k) || groups.set(k, []).get(k)).push([i, c, r]);
-    }
-    const keys = [...groups.keys()];
-    const pool = 6;
-    await Promise.all(Array.from({length:pool}, async (_, w) => {
-      for (let n = w; n < keys.length; n += pool) {
-        const [bx, by] = keys[n].split(",").map(Number);
-        const b = await block(name, t, bx, by);
-        for (const [i, c, r] of groups.get(keys[n])) {
-          const cc = Math.floor(c)-b.c0, rr = Math.floor(r)-b.r0, fc = c-Math.floor(c), fr = r-Math.floor(r);
-          const g = (y, x) => { const v = b.data[(rr+y)*b.w + cc+x]; return v < -1000 || v === undefined ? NaN : v; };
-          out[i] = g(0,0)*(1-fc)*(1-fr) + g(0,1)*fc*(1-fr) + g(1,0)*(1-fc)*fr + g(1,1)*fc*fr;
-        }
-        done++; onProgress && onProgress(done);
+  const keys = [...groups.keys()]; let done = 0, n = 0;
+  onProgress && onProgress(`${fromPack} of ${pts.length} points from stored highways; ${keys.length} map blocks to read`);
+  await Promise.all(Array.from({length:8}, async () => {
+    while (n < keys.length) {
+      const key = keys[n++], [name, bx, by] = key.split("|"), tp = tile(name);
+      let b; try { b = await block(name, tp, +bx, +by); } catch (e) { continue; }
+      for (const [i, c, r] of groups.get(key)) {
+        const cc = Math.floor(c)-b.c0, rr = Math.floor(r)-b.r0, fc = c-Math.floor(c), fr = r-Math.floor(r);
+        const g = (y, x) => { const v = b.data[(rr+y)*b.w + cc+x]; return v < -1000 || v === undefined ? NaN : v; };
+        out[i] = g(0,0)*(1-fc)*(1-fr) + g(0,1)*fc*(1-fr) + g(1,0)*(1-fc)*fr + g(1,1)*fc*fr;
       }
-    }));
-  }
+      done++; onProgress && onProgress(`Reading USGS elevation… ${done} of ${keys.length} map blocks`);
+    }
+  }));
   return out;
+}
+
+/* ---------- stored highway elevation (data/elev/*.json, built by tools/build-pack.html) ---------- */
+const PACK = {index:null, loaded:new Map()};
+async function packIndex(){
+  if (!PACK.index) PACK.index = fetch("data/elev/index.json").then(r => r.ok ? r.json() : []).catch(() => []);
+  return PACK.index;
+}
+async function packLoad(name){
+  if (!PACK.loaded.has(name)) PACK.loaded.set(name, (async () => {
+    const j = await (await fetch(`data/elev/${name}.json`)).json(), n = j.n;
+    const la = new Float64Array(n), lo = new Float64Array(n), z = new Float64Array(n), grid = new Map();
+    let a = 0, b = 0, c = 0;
+    for (let i = 0; i < n; i++) { a += j.d[3*i]; b += j.d[3*i+1]; c += j.d[3*i+2];
+      la[i] = a/1e5; lo[i] = b/1e5; z[i] = c === -9999 ? NaN : c/10;
+      const k = Math.floor(la[i]/.002) + "," + Math.floor(lo[i]/.002); (grid.get(k) || grid.set(k, []).get(k)).push(i); }
+    return {la, lo, z, grid, n};
+  })());
+  return PACK.loaded.get(name);
+}
+/* Fill out[i] from stored highways where the route runs within 40 m of one. Returns how many were filled. */
+async function packElevations(pts, out){
+  const idx = await packIndex(); if (!idx.length) return 0;
+  let s = 90, w = 180, nn = -90, e = -180; for (const p of pts) { s = Math.min(s,p[0]); nn = Math.max(nn,p[0]); w = Math.min(w,p[1]); e = Math.max(e,p[1]); }
+  const packs = await Promise.all(idx.filter(c => c.bbox[0] < nn && c.bbox[2] > s && c.bbox[1] < e && c.bbox[3] > w).map(c => packLoad(c.name).catch(() => null)));
+  let filled = 0;
+  pts.forEach((p, i) => {
+    const ci = Math.floor(p[0]/.002), cj = Math.floor(p[1]/.002); let best = 40, val = NaN;
+    for (const pk of packs) { if (!pk) continue;
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+        const l = pk.grid.get((ci+di) + "," + (cj+dj)); if (!l) continue;
+        for (const k of l) { const dd = hav(p, [pk.la[k], pk.lo[k]]); if (dd < best) {
+          // interpolate between this point and the closer neighbour along the highway
+          const k2 = k+1 < pk.n && (k === 0 || hav(p, [pk.la[k+1], pk.lo[k+1]]) < hav(p, [pk.la[k-1], pk.lo[k-1]])) ? k+1 : k-1;
+          const d2 = hav(p, [pk.la[k2], pk.lo[k2]]), t = dd/(dd+d2 || 1);
+          best = dd; val = pk.z[k]*(1-t) + pk.z[k2]*t; } }
+      } }
+    if (!isNaN(val)) { out[i] = val; filled++; }
+  });
+  return filled;
 }
 
 /* ---------- route geometry → evenly spaced samples with bridge flags ---------- */
@@ -165,21 +216,43 @@ const COSTING = {
   truck: {truck:{height:3.96,length:12.5,weight:4.1,axle_load:2.5,use_highways:1,use_tracks:0,exclude_unpaved:true}},
   auto:  {auto:{use_highways:1,use_tracks:0,exclude_unpaved:true}},
 };
-async function planRoute(from, to, vias, costing, onProgress = () => {}){
-  const locs = [{lat:from.lat, lon:from.lon}, ...vias.map(v => ({lat:v.lat, lon:v.lon, type:"through"})), {lat:to.lat, lon:to.lon}];
-  onProgress("Routing…");
-  const r = await postJSON(VAL+"/route", {locations:locs, costing, costing_options:COSTING[costing], units:"miles"});
-  const leg = r.trip.legs[0], shp = decode6(leg.shape);
-  const cum = [0]; for (let i = 1; i < shp.length; i++) cum.push(cum[i-1] + hav(shp[i-1], shp[i]));
-  const speeds = leg.maneuvers.filter(mn => mn.length > 0).map(mn => [cum[mn.begin_shape_index], mn.length*M_PER_MI/Math.max(mn.time, 1)]);
-  const det = await routeDetail(leg.shape, costing, COSTING[costing]);
-  const roads = []; for (const mn of leg.maneuvers) { const nm = (mn.street_names||[])[0]; if (nm && /^(I |I-|US |[A-Z]{2} |State Route|CA )/.test(nm) && !roads.includes(nm)) roads.push(nm); }
-  const raw = await elevations(det.P, n => onProgress(`Reading USGS elevation… ${n} map blocks`));
-  const z = cleanProfile(det.d, raw, det.F);
+/* Ask the router for a route through the given points. With alternates>0 (and no via points) also returns its alternatives. */
+async function routeRaw(locs, costing, alternates = 0){
+  const body = {locations:locs, costing, costing_options:COSTING[costing], units:"miles"};
+  if (alternates && locs.length === 2) body.alternates = alternates;
+  const r = await postJSON(VAL+"/route", body);
+  const one = t => ({shape:t.legs.map(l => decode6(l.shape)).flat(), maneuvers:t.legs.flatMap((l, li) => l.maneuvers.map(m => ({...m, leg:li}))),
+                     legs:t.legs.map(l => decode6(l.shape).length), miles:t.summary.length, minutes:t.summary.time/60});
+  return [one(r.trip), ...(r.alternates || []).map(a => one(a.trip))];
+}
+function encode6(pts){
+  let out = "", pla = 0, plo = 0;
+  const enc = v => { v = v < 0 ? ~(v << 1) : v << 1; let s = ""; while (v >= 0x20) { s += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return s + String.fromCharCode(v + 63); };
+  for (const [la, lo] of pts) { const a = Math.round(la*1e6), b = Math.round(lo*1e6); out += enc(a-pla) + enc(b-plo); pla = a; plo = b; }
+  return out;
+}
+/* Turn a raw route into everything the planner needs: samples, speeds, elevation, grades, passes. */
+async function prepareRoute(raw, from, to, vias, costing, onProgress = () => {}){
+  const shp = raw.shape, cum = [0];
+  for (let i = 1; i < shp.length; i++) cum.push(cum[i-1] + hav(shp[i-1], shp[i]));
+  // maneuver shape indexes are per leg; convert to indexes in the joined shape
+  const legStart = []; let acc = 0; for (const n of raw.legs) { legStart.push(acc); acc += n; }
+  const speeds = raw.maneuvers.filter(mn => mn.length > 0).map(mn => [cum[legStart[mn.leg] + mn.begin_shape_index], mn.length*M_PER_MI/Math.max(mn.time, 1)]);
+  const det = await routeDetail(encode6(shp), costing, COSTING[costing]);
+  const roads = []; for (const mn of raw.maneuvers) { const nm = (mn.street_names||[])[0]; if (nm && /^(I |I-|US |[A-Z]{2} |State Route|CA )/.test(nm) && !roads.includes(nm)) roads.push(nm); }
+  const tE = performance.now();
+  const rawZ = await elevations(det.P, onProgress);
+  console.info("hodios-timing elevation", Math.round(performance.now() - tE), "ms");
+  const z = cleanProfile(det.d, rawZ, det.F);
   await passesReady;
-  return {from, to, vias, costing, miles:r.trip.summary.length, minutes:r.trip.summary.time/60, roads, speeds,
+  return {from, to, vias, costing, miles:raw.miles, minutes:raw.minutes, roads, speeds,
           d:det.d, P:det.P, N:det.N, step:det.step, clearances:det.clearances,
           zf:Array.from(z, v => v*FT), g5:Array.from(windowGrade(det.d, z, M_PER_MI/2)), passes:passesNear(det.P)};
+}
+async function planRoute(from, to, vias, costing, onProgress = () => {}){
+  onProgress("Routing…");
+  const locs = [{lat:from.lat, lon:from.lon}, ...vias.map(v => ({lat:v.lat, lon:v.lon, type:"through"})), {lat:to.lat, lon:to.lon}];
+  return prepareRoute((await routeRaw(locs, costing))[0], from, to, vias, costing, onProgress);
 }
 /* Labels for the profile: known passes first, then unnamed summits. */
 function profileLabels(route){

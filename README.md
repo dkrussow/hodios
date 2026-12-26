@@ -8,6 +8,10 @@ Hodios helps a driver choose **when to leave and which way to go**, with a focus
 - Share a plan by text, WhatsApp or email; **driver mode** for a glanceable view
 - Vehicle profiles: Tacoma 4WD with trailer toggle, Tesla Model 3
 
+**Route options:** the fastest route, a distinct alternate, and, when both have red at your departure, a search through western gateway towns for a route with no red.
+
+**Speed:** elevation for major western highways is stored in `data/elev/` (built with `tools/build-pack.html` and `tools/make-index.js`). Other roads are read from USGS and kept on your device.
+
 Open `index.html` from any web server (GitHub Pages works). `proof.html` compares design options.
 Add `?fixture=colfax-slc-2026-12-26` to replay the saved forecast from Dec 26, 2026.
 
