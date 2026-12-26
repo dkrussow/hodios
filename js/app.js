@@ -13,9 +13,18 @@ const status = (msg, err) => { const s = $("#status"); s.textContent = msg; s.cl
   $("#gate-go").addEventListener("click", () => { store.set("ack", new Date().toISOString()); $("#gate").hidden = true; });
 })();
 
-function vehKey(){ return $("#vehicle").value === "tesla" ? "tesla" : $("#trailer").checked ? "tow" : "tacoma"; }
-$("#vehicle").addEventListener("change", () => { $("#trailer").closest("label").hidden = $("#vehicle").value === "tesla"; replan(); });
-$("#trailer").addEventListener("change", replan);
+function vehKey(){ const v = $("#vehicle").value; return v === "tesla" ? "tesla" : $("#trailer").checked ? "tow" : v === "low" ? "low" : "tacoma"; }
+/* The vehicle as the planner sees it: grades only count when towing or when "Check grades" is ticked. */
+function vehNow(){ return {...VEH[vehKey()], noGrade: !$("#grades").checked}; }
+function syncVehUI(){
+  $("#trailer").closest("label").hidden = $("#vehicle").value === "tesla";
+  if ($("#vehicle").value === "tesla") $("#trailer").checked = false;
+  const g = $("#layers [data-l=grade]"); if (g) g.hidden = !$("#grades").checked;
+  if (!$("#grades").checked && S.layer === "grade") { S.layer = "combined"; for (const x of $("#layers").children) x.setAttribute("aria-pressed", x.dataset.l === "combined"); }
+}
+$("#vehicle").addEventListener("change", () => { syncVehUI(); store.set("veh", {v:$("#vehicle").value, t:$("#trailer").checked, g:$("#grades").checked}); replan(); });
+$("#trailer").addEventListener("change", () => { $("#grades").checked = $("#trailer").checked; syncVehUI(); store.set("veh", {v:$("#vehicle").value, t:$("#trailer").checked, g:$("#grades").checked}); replan(); });
+$("#grades").addEventListener("change", () => { syncVehUI(); store.set("veh", {v:$("#vehicle").value, t:$("#trailer").checked, g:$("#grades").checked}); replan(); });
 
 /* ---------- map ---------- */
 let map, mapLines = [], mapMarks = [];
@@ -49,7 +58,7 @@ function drawMap(){
 function renderOpts(){
   const vk = vehKey();
   $("#opts").replaceChildren(...(S.opts || []).map((o, k) => {
-    const m = optionModel(o, vk), sim = simulate(m, S.sim.t0), rm = redMiles(m, sim), lv = sim.nodata ? -1 : Math.max(sim.worst, rm > 0 ? 3 : 0);
+    const m = optionModel(o, vk, vehNow()), sim = simulate(m, S.sim.t0), rm = redMiles(m, sim), lv = sim.nodata ? -1 : Math.max(sim.worst, rm > 0 ? 3 : 0);
     const b = document.createElement("button"); b.type = "button"; b.className = "opt-card l" + lv; b.setAttribute("aria-pressed", k === S.sel);
     b.innerHTML = "<b></b><span class=a></span><span class=c></span>";
     b.querySelector("b").textContent = `Route ${k+1} · ${o.label}`;
@@ -93,7 +102,7 @@ function renderAll(){
   $("#win").onmouseleave = () => $("#wtip").hidden = true;
   const lg = S.layer === "grade"
     ? [`under ${m.veh.grade[0]}%`, `${m.veh.grade[0]}–${m.veh.grade[1]}%`, `${m.veh.grade[1]}–${m.veh.grade[2]}%`, `${m.veh.grade[2]}% and over`]
-    : S.layer === "support" ? (route.svc ? [`stops within ${m.sup.lim[0]} mi`, "", `${m.veh.ev ? "fast-charger" : "gas"} gap over ${m.sup.lim[0]} mi or ER over 60 mi`, `${m.veh.ev ? "charger" : "gas"} gap over ${Math.round(m.sup.lim[1])} mi or ER over 100 mi`]
+    : S.layer === "support" ? (route.svc ? [`stops within ${m.sup.lim[0]} mi`, "", (m.veh.ev ? `fast-charger gap over ${m.sup.lim[0]} mi or ER over 60 mi` : `gas gap over ${m.sup.lim[0]} mi, 2 or fewer stations in 50 mi, or ER over 60 mi`), (m.veh.ev ? `charger gap over ${Math.round(m.sup.lim[1])} mi or ER over 100 mi` : `gas gap over ${Math.round(m.sup.lim[1])} mi, 1 or no station in 80 mi, or ER over 100 mi`)]
                                          : ["", "", "", "loading gas stations, chargers and hospitals…"])
     : S.layer === "wind" ? ["gusts under 25 mph", "25–35: fuel, annoyance", "35–45: affects driving", "45+ or trailer crosswind 35+"]
     : ["clear", "minor", "caution (chains for 4WD, wet near freezing)", "warning (chains with trailer, heavy snow)"];
@@ -108,7 +117,12 @@ function renderAll(){
 }
 function pick(t0){
   const k = S.cand.indexOf(t0); if (k >= 0) $("#slider").value = k;
-  S.sim = S.runs.find(r => r.t0 === t0) || simulate(S.m, t0); renderAll();
+  S.sim = S.runs.find(r => r.t0 === t0) || simulate(S.m, t0);
+  if (S.trip && S.route && S.trip.sections[S.trip.k]) { const sec = S.trip.sections[S.trip.k]; sec.dep = S.sim.t0; sec.arrive = S.sim.arrive;
+    // a later day that hasn't been planned yet moves with this one
+    for (let j = S.trip.k + 1; j < S.trip.sections.length; j++) if (!S.trip.sections[j].planned) S.trip.sections[j].dep = null;
+    sec.planned = true; renderDays(); }
+  renderAll();
 }
 $("#slider").addEventListener("input", e => pick(S.cand[+e.target.value]));
 $("#layers").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
@@ -148,7 +162,7 @@ function shareURL(){
   const u = new URL(location.href.split("?")[0]);
   u.searchParams.set("from", $("#from").value || `${S.route.from.lat.toFixed(4)},${S.route.from.lon.toFixed(4)}`);
   u.searchParams.set("to", $("#to").value); if ($("#vias").value) u.searchParams.set("via", $("#vias").value);
-  u.searchParams.set("veh", vehKey()); u.searchParams.set("dep", S.sim.t0);
+  u.searchParams.set("veh", vehKey()); u.searchParams.set("grades", $("#grades").checked ? 1 : 0); u.searchParams.set("dep", S.sim.t0);
   return u.toString();
 }
 $("#share").addEventListener("click", async () => {
@@ -229,43 +243,125 @@ $("#d-ref").addEventListener("click", async () => {
 });
 $("#d-exit").addEventListener("click", () => { $("#driver").hidden = true; if (watch != null) navigator.geolocation.clearWatch(watch); });
 
+/* ---------- place names fill in as you type (Photon, OpenStreetMap data; 3+ letters, after a short pause) ---------- */
+function suggestPlaces(inp, list){
+  let tm = null, ctl = null;
+  inp.addEventListener("input", () => {
+    clearTimeout(tm); const q = inp.value.trim();
+    if (q.length < 3 || /^-?\d/.test(q) || [...list.options].some(o => o.value === inp.value)) return;
+    tm = setTimeout(async () => {
+      try {
+        if (ctl) ctl.abort(); ctl = new AbortController();
+        const u = "https://photon.komoot.io/api/?" + new URLSearchParams({q, limit:8, lat:39, lon:-110});
+        const fs = ((await (await fetch(u, {signal:ctl.signal})).json()).features || []).filter(f => f.properties.countrycode === "US");
+        const seen = new Set(); list.replaceChildren();
+        for (const f of fs) { const p = f.properties;
+          const street = p.street ? [p.housenumber, p.street].filter(Boolean).join(" ") : "";
+          const place = p.city && p.city !== p.name ? p.city : p.county && p.type !== "city" ? p.county : "";
+          const label = [p.name && p.name !== street ? p.name : "", street, place, p.state].filter(Boolean).join(", ");
+          if (!label || seen.has(label)) continue; seen.add(label);
+          // remember where each suggestion is, so picking one needs no second lookup
+          store.set("geo:" + label.toLowerCase(), {lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], name:label});
+          list.append(Object.assign(document.createElement("option"), {value:label}));
+        }
+      } catch (e) {}
+    }, 350);
+  });
+}
+suggestPlaces($("#from"), $("#from-list")); suggestPlaces($("#to"), $("#to-list"));
+
 /* ---------- planning ---------- */
 async function geoOrHere(q){ return q.trim() ? geocode(q) : myLocation(); }
+/* ---------- long trips: day sections ----------
+   The free Valhalla server refuses routes over 1,500 km, so a longer trip is split at points about 500 road miles
+   apart on a whole-trip route from OSRM, and each section is planned on its own. The next section leaves 8 AM the
+   morning after the previous one arrives, unless the driver picks another departure. */
+const SECTION_MI = 500, ONE_PLAN_KM = 1300;
+async function tripSections(from, to, vias){
+  const pts = [from, ...vias, to], u = "https://router.project-osrm.org/route/v1/driving/" + pts.map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(";") + "?overview=full&geometries=geojson";
+  const j = await (await fetchRetry(u, {}, 3)).json();
+  if (!j.routes || !j.routes.length) throw new Error("No road route found for this trip.");
+  const g = j.routes[0].geometry.coordinates.map(([lo, la]) => [la, lo]), cum = [0];
+  for (let i = 1; i < g.length; i++) cum.push(cum[i-1] + hav(g[i-1], g[i]));
+  const total = cum[cum.length-1]/M_PER_MI, n = Math.ceil(total/SECTION_MI), cuts = [from];
+  for (let k = 1; k < n; k++) { const x = k*total/n*M_PER_MI; let i = cum.findIndex(c => c >= x); const [lat, lon] = g[i];
+    let name = `Mile ${Math.round(x/M_PER_MI)}`;
+    try { const r = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&lat=${lat}&lon=${lon}`)).json(), ad = r.address || {};
+      const town = ad.city || ad.town || ad.village || ad.county; if (town) name = [town, ad.state].filter(Boolean).join(", "); } catch (e) {}
+    cuts.push({lat, lon, name}); }
+  cuts.push(to);
+  return {total, sections:cuts.slice(1).map((c, k) => ({from:cuts[k], to:c, miles:total/n}))};
+}
+function renderDays(){
+  const T = S.trip; $("#days").hidden = !T;
+  if (!T) return;
+  $("#days").replaceChildren(...T.sections.map((s, k) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "opt-card"; b.setAttribute("aria-pressed", k === T.k);
+    b.innerHTML = "<b></b><span class=a></span><span class=c></span>";
+    b.querySelector("b").textContent = `Day ${k+1}: ${s.from.name} → ${s.to.name}`;
+    b.querySelector(".a").textContent = `about ${Math.round(s.miles)} mi`;
+    b.querySelector(".c").textContent = s.dep ? `leave ${fmtT(s.dep)}` : "tap to plan";
+    b.onclick = () => { if (k !== T.k && !$("#go").disabled) planSection(k); }; return b; }));
+}
+async function planSection(k){
+  const T = S.trip, s = T.sections[k], prev = T.sections[k-1];
+  T.k = k;
+  if (!s.dep && prev && prev.arrive) { const d = new Date(prev.arrive + 8*H3); d.setHours(8, 0, 0, 0); if (d.getTime() < prev.arrive + 8*H3) d.setDate(d.getDate()+1); s.dep = d.getTime(); }
+  renderDays(); status(`Planning day ${k+1} of ${T.sections.length}…`);
+  await planLeg(s.from, s.to, [], s.dep || null);
+}
+async function planLeg(from, to, vias, dep){
+  $("#go").disabled = true;
+  try {
+    S.now = Date.now();
+    S.ctx = {from, to, vias, costing:VEH[vehKey()].costing, vk:vehKey()};
+    const t0 = dep || (Q.get("dep") ? +Q.get("dep") : Math.ceil(S.now/H3)*H3), tA = performance.now();
+    S.ctx.onAdd = opts => {          // show route 1 as soon as it's ready; later routes appear as cards when found
+      S.opts = opts;
+      if (opts.length === 1) { S.sel = 0; S.route = opts[0].route; S.wx = opts[0].wx; S.fitted = false; S.view = null; S.detail = null; S.cursor = null; $("#out").hidden = false; replan(Math.ceil(t0/H3)*H3); }
+      else { renderOpts(); drawMap(); }
+    };
+    S.opts = null;
+    const calc = m => { const n = S.opts ? S.opts.length : 0;
+      if (!n) { status(m); return; }
+      status(""); $("#calcbar").hidden = false;
+      $("#calc-main").textContent = `Route ${n} is ready to use. Calculating alternate route ${n + 1}…`;
+      $("#calc-sub").textContent = (n >= 2 ? "Looking for a route with no warnings. This can take a few minutes. " : "") + m; };
+    try { S.opts = await buildOptions(S.ctx, t0, calc); } finally { $("#calcbar").hidden = true; }
+    console.info("hodios-timing all-options", Math.round(performance.now() - tA), "ms", S.opts.map(o => o.label).join(" | "));
+    S.fitted = false; replan(Math.ceil(t0/H3)*H3);
+    status(""); $("#out").hidden = false;
+  } catch (e) { console.error(e); status(e.message || String(e), true); }
+  finally { $("#go").disabled = false; renderDays(); }
+}
 async function plan(){
   $("#go").disabled = true;
   try {
     const fx = Q.get("fixture");
+    S.trip = null; renderDays();
     if (fx) {
       status("Loading saved test snapshot…");
       const j = await (await fetch(`fixtures/${fx}.json`)).json();
       await passesReady; S.route = j.route; S.wx = j.wx; S.now = j.wx.fetchedAt; S.opts = [{label:"Fastest", route:j.route, wx:j.wx, models:{}}]; S.sel = 0;
       $("#from").value = j.fromQ; $("#to").value = j.toQ;
-    } else {
-      status("Finding places…");
-      const from = await geoOrHere($("#from").value), to = await geocode($("#to").value);
-      const vias = []; for (const v of $("#vias").value.split(";").map(s => s.trim()).filter(Boolean).slice(0, 3)) vias.push(await geocode(v));
-      S.now = Date.now();
-      S.ctx = {from, to, vias, costing:VEH[vehKey()].costing, vk:vehKey()};
-      const t0 = Q.get("dep") ? +Q.get("dep") : Math.ceil(S.now/H3)*H3, tA = performance.now();
-      S.ctx.onAdd = opts => {          // show route 1 as soon as it's ready; later routes appear as cards when found
-        S.opts = opts;
-        if (opts.length === 1) { S.sel = 0; S.route = opts[0].route; S.wx = opts[0].wx; S.fitted = false; S.view = null; S.detail = null; S.cursor = null; $("#out").hidden = false; replan(t0); }
-        else { renderOpts(); drawMap(); }
-      };
-      S.opts = null;
-      const calc = m => { const n = S.opts ? S.opts.length : 0;
-        if (!n) { status(m); return; }
-        status(""); $("#calcbar").hidden = false;
-        $("#calc-main").textContent = `Route ${n} is ready to use. Calculating alternate route ${n + 1}…`;
-        $("#calc-sub").textContent = (n >= 2 ? "Looking for a route with no warnings. This can take a few minutes. " : "") + m; };
-      try { S.opts = await buildOptions(S.ctx, t0, calc); } finally { $("#calcbar").hidden = true; }
-      console.info("hodios-timing all-options", Math.round(performance.now() - tA), "ms", S.opts.map(o => o.label).join(" | "));
-      store.set("last", {from:$("#from").value, to:$("#to").value, vias:$("#vias").value});
+      S.fitted = false; replan(Q.get("dep") ? +Q.get("dep") : null);
+      status(""); $("#out").hidden = false; $("#go").disabled = false; return;
     }
-    S.fitted = false; replan(Q.get("dep") ? +Q.get("dep") : null);
-    status(""); $("#out").hidden = false;
-  } catch (e) { console.error(e); status(e.message || String(e), true); }
-  finally { $("#go").disabled = false; }
+    status("Finding places…");
+    const from = await geoOrHere($("#from").value), to = await geocode($("#to").value);
+    const vias = []; for (const v of $("#vias").value.split(";").map(s => s.trim()).filter(Boolean).slice(0, 3)) vias.push(await geocode(v));
+    store.set("last", {from:$("#from").value, to:$("#to").value, vias:$("#vias").value});
+    from.name = from.name || $("#from").value || "Start"; to.name = to.name || $("#to").value;
+    const pts = [from, ...vias, to]; let km = 0; for (let i = 1; i < pts.length; i++) km += hav([pts[i-1].lat, pts[i-1].lon], [pts[i].lat, pts[i].lon])/1000;
+    if (km > ONE_PLAN_KM*0.75) {
+      status("Long trip: splitting it into day sections…");
+      try { S.trip = {...(await tripSections(from, to, vias)), k:0}; } catch (e) { if (km > ONE_PLAN_KM) throw e; }
+      if (S.trip && S.trip.total > 900 && S.trip.sections.length > 1) { $("#go").disabled = false; return planSection(0); }
+      S.trip = null;
+    }
+    $("#go").disabled = false;
+    await planLeg(from, to, vias, null);
+  } catch (e) { console.error(e); status(e.message || String(e), true); $("#go").disabled = false; }
 }
 /* Gas stations, chargers and hospitals for the shown route: fetched once in the background, then the page redraws. */
 function ensureSvc(o){
@@ -278,7 +374,7 @@ function ensureSvc(o){
 function replan(dep){
   if (!S.route) return;
   ensureSvc(S.opts && S.opts[S.sel]);
-  S.m = buildModel(S.route, S.wx, VEH[vehKey()]);
+  S.m = buildModel(S.route, S.wx, vehNow());
   S.cand = candidates(S.m, S.now);
   if (!S.cand.length) S.cand = [Math.ceil(S.now/H3)*H3];
   S.runs = S.cand.map(t => simulate(S.m, t));
@@ -295,8 +391,10 @@ window.hodiosSnapshot = () => JSON.stringify({fromQ:$("#from").value, toQ:$("#to
 
 (function boot(){
   if (Q.get("nosticky")) document.querySelector(".depart").style.position = "static";
-  if (Q.get("veh")) { const v = Q.get("veh"); $("#vehicle").value = v === "tesla" ? "tesla" : "tacoma"; $("#trailer").checked = v === "tow"; }
-  $("#trailer").closest("label").hidden = $("#vehicle").value === "tesla";
+  const sv = store.get("veh", null); if (sv) { $("#vehicle").value = sv.v; $("#trailer").checked = sv.t; $("#grades").checked = sv.g; }
+  if (Q.get("veh")) { const v = Q.get("veh"); $("#vehicle").value = v === "tesla" ? "tesla" : v === "low" ? "low" : "tacoma"; $("#trailer").checked = v === "tow"; $("#grades").checked = v === "tow"; }
+  if (Q.get("grades")) $("#grades").checked = Q.get("grades") === "1";
+  syncVehUI();
   if (Q.get("fixture")) return plan();
   if (Q.get("to")) { $("#from").value = Q.get("from") || ""; $("#to").value = Q.get("to"); $("#vias").value = Q.get("via") || ""; return plan(); }
   const last = store.get("last", null); if (last) { $("#from").value = last.from; $("#to").value = last.to; $("#vias").value = last.vias || ""; }

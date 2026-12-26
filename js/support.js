@@ -4,7 +4,9 @@
    fast-charger gap over 100 / 150 mi; nearest ER over 60 / 100 mi. Cell coverage comes in a later step. */
 "use strict";
 const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
-const SUP = {gas:[60, 100], ev:[100, 150], er:[60, 100], rangeFrac:.4};
+const SUP = {gas:[60, 100], ev:[100, 150], er:[60, 100], rangeFrac:.4,
+             // density (Dave, Dec 26): 2 or fewer stations in a 50-mile stretch = Caution, 1 or none in 80 miles = Warning
+             dens:[{win:50, max:2, lv:2}, {win:80, max:1, lv:3}]};
 const SVC_KIND = {fuel:"Gas", ev:"Fast charger", food:"Food", er:"Hospital"};
 
 /* A DC fast charger, judged from OpenStreetMap tags (many stations carry no socket tags, so names count too). */
@@ -86,6 +88,13 @@ function gapsOf(miles, total){
 }
 const lvOf = (x, lim) => x > lim[1] ? 3 : x > lim[0] ? 2 : 0;
 
+/* Stations inside the window of `win` miles around a mile, the window slid to stay inside the route. */
+function countIn(sorted, mile, win, total){
+  let a = mile - win/2, b = mile + win/2;
+  if (total >= win) { if (a < 0) { b -= a; a = 0; } if (b > total) { a -= b - total; b = total; } }
+  let n = 0; for (const x of sorted) { if (x > b) break; if (x >= a) n++; } return n;
+}
+
 /* Per-bin support: gas or charger gap the bin sits in, distance to the nearest ER, and the level (0, 2, 3). */
 function applySupport(bins, route, veh){
   const svc = route.svc; if (!svc) return null;
@@ -99,13 +108,20 @@ function applySupport(bins, route, veh){
     while (g < gaps.length-1 && gaps[g].to < b.mile) g++;
     const gap = gaps[g];
     let er = Infinity, erP = null; for (const p of ers) { const x = Math.abs(p.mile - b.mile) + p.off; if (x < er) { er = x; erP = p; } }
-    const lg = lvOf(gap.len, lim), le = lvOf(er, SUP.er), why = [];
+    let lg = lvOf(gap.len, lim), ld = 0, dn = null;
+    const le = lvOf(er, SUP.er), why = [];
     if (lg) why.push(`${gap.len.toFixed(0)} mi between ${ev ? "fast chargers" : "gas stations"}`);
+    if (!ev) for (const r of SUP.dens) { if (total < r.win*.8) continue; const c = countIn(energy, b.mile, r.win, total);
+      if (c <= r.max && r.lv > ld) { ld = r.lv; dn = {win:r.win, n:c}; } }
+    if (ld > lg) why.push(`only ${dn.n === 0 ? "no" : dn.n} gas station${dn.n === 1 ? "" : "s"} in ${dn.win} mi`);
+    lg = Math.max(lg, ld);
     if (le) why.push(isFinite(er) ? `nearest hospital about ${er.toFixed(0)} mi away` : "no hospital within 20 mi of the route");
     b.sv = {gap, er, erP, lg, le, why};
     b.sl = Math.max(lg, le);
   }
-  return {gaps, lim};
+  // route score: stations per 100 miles and the sparsest 50-mile stretch
+  let sparse = Infinity; for (const b of bins) sparse = Math.min(sparse, countIn(energy, b.mile, 50, total));
+  return {gaps, lim, per100: energy.length/Math.max(1, total)*100, sparse50: isFinite(sparse) ? sparse : 0};
 }
 
 /* Next stop of a kind at or after a mile. */

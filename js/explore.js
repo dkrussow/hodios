@@ -154,6 +154,7 @@ function openDetail(mk){
     const stops = route.svc.pois.filter(p => p.off < 2.2 && p.mile >= mk.from - 5 && p.mile <= mk.to + 5 && p.kind !== "food");
     h.push(`<section><h3>Support (gas, chargers, help)</h3><ul>
       ${gs.map(g => `<li>${g.len.toFixed(0)} mi with no ${ev ? "fast charger" : "gas station"}: mile ${g.from.toFixed(0)} to ${g.to.toFixed(0)}</li>`).join("") || `<li>${ev ? "Fast chargers" : "Gas"} within ${m.sup.lim[0]} mi throughout</li>`}
+      <li>Whole route: ${m.sup.per100.toFixed(1)} ${ev ? "fast chargers" : "gas stations"} per 100 mi; sparsest 50 mi has ${m.sup.sparse50}</li>
       <li>Nearest hospital: ${bs.reduce((a, b) => Math.max(a, b.sv.er), 0) === Infinity ? "none within 20 mi of the route" : `up to ${bs.reduce((a, b) => Math.max(a, b.sv.er), 0).toFixed(0)} mi away`}</li>
       ${stops.slice(0, 6).map(p => `<li>${SVC_KIND[p.kind]} at mile ${p.mile.toFixed(0)}: ${p.name}${p.town ? ", " + p.town : ""}</li>`).join("")}
       <li class="note">From OpenStreetMap; small stations can be missing and remote ones close early. Cell coverage comes later.</li></ul></section>`);

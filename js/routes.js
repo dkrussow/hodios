@@ -23,7 +23,7 @@ function overlap(a, b, km = 3){
 function redMiles(m, sim){
   let mi = 0; m.bins.forEach((b, i) => { if (sim.bins[i].cl >= 3 || b.gl >= 3) mi += b.to - b.from; }); return mi;
 }
-function optionModel(o, vk){ return o.models[vk] || (o.models[vk] = buildModel(o.route, o.wx, VEH[vk])); }
+function optionModel(o, vk, veh = VEH[vk]){ const k = vk + (veh.noGrade ? "-ng" : ""); return o.models[k] || (o.models[k] = buildModel(o.route, o.wx, veh)); }
 
 async function evaluate(raw, ctx, label, via, say){
   say(`${label}: reading elevation…`);
