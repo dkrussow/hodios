@@ -2,7 +2,7 @@
 "use strict";
 const $ = s => document.querySelector(s);
 const Q = new URLSearchParams(location.search);
-const S = {route:null, wx:null, m:null, sim:null, runs:[], cand:[], layer:"combined", style:Q.get("style")||"line", now:Date.now()};
+const S = {route:null, wx:null, m:null, sim:null, runs:[], cand:[], layer:"combined", style:Q.get("style")||"fill", now:Date.now()};
 const status = (msg, err) => { const s = $("#status"); s.textContent = msg; s.classList.toggle("err", !!err); };
 
 /* ---------- disclaimer, shown once per device ---------- */
@@ -58,7 +58,7 @@ function renderAll(){
   const lg = S.layer === "grade"
     ? [`under ${m.veh.grade[0]}%`, `${m.veh.grade[0]}–${m.veh.grade[1]}%`, `${m.veh.grade[1]}–${m.veh.grade[2]}%`, `${m.veh.grade[2]}% and over`]
     : S.layer === "wind" ? ["gusts under 25 mph", "25–35: fuel, annoyance", "35–45: affects driving", "45+ or trailer crosswind 35+"]
-    : ["clear", "minor", "caution (chains for 4WD, wet near freezing)", "danger (chains with trailer, heavy snow)"];
+    : ["clear", "minor", "caution (chains for 4WD, wet near freezing)", "warning (chains with trailer, heavy snow)"];
   $("#legend").innerHTML = lg.map((t, i) => `<span><i style="background:${LV_COL[i]}"></i>${t}</span>`).join("") +
     `<span><i style="background:${NODATA}"></i>beyond forecast</span><span><i class="night"></i>dark</span><span>Clock times below the miles: when you reach each point.</span>`;
   $("#route-sum").textContent = `${route.miles.toFixed(0)} mi · ${route.roads.slice(0, 5).join(" → ")}`;
@@ -135,7 +135,7 @@ function renderDriver(){
   const worst = Math.max(...ahead.map(a => a.lv));
   $("#d-clock").textContent = fmtT(t, false);
   $("#d-now").innerHTML = "";
-  $("#d-now").append(worst >= 3 ? "Danger ahead" : worst === 2 ? "Caution ahead" : "Clear ahead",
+  $("#d-now").append(worst >= 3 ? "Warning ahead" : worst === 2 ? "Caution ahead" : "Clear ahead",
     Object.assign(document.createElement("small"), {textContent:`Next 2 hours from mile ${m.bins[k].from.toFixed(0)} · arrive ${fmtT(live.arrive, false)}`}));
   $("#d-ahead").replaceChildren(...ahead.slice(0, 4).map(a => {
     const d = document.createElement("div"); d.className = "row";
@@ -144,7 +144,7 @@ function renderDriver(){
     d.querySelector("b").textContent = `${fmtT(a.t, false)}`;
     return d; }));
   const cv = $("#d-prof"), sub = {...route};
-  drawProfile(cv, route, m, live, "combined", "line", [], m.bins[k].from);
+  drawProfile(cv, route, m, live, "combined", "fill", [], m.bins[k].from);
 }
 $("#drive").addEventListener("click", () => {
   $("#driver").hidden = false; renderDriver();

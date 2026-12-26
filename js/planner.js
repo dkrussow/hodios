@@ -1,7 +1,7 @@
 /* Hodios planner: per-mile risk at the hour you reach each mile, the trip simulation for one departure,
-   and the search for the best departure. Thresholds come from the owner's interview (README).
+   and the search for the best departure. Thresholds come from the owner's interview (README). */
 "use strict";
-const LEVEL = ["Clear","Minor","Caution","Danger"];
+const LEVEL = ["Clear","Minor","Caution","Warning"];
 const LV_COL = ["#2e7d32","#c9a227","#e07b1a","#c0392b"], NODATA = "#a3aca7";
 const VEH = {
   tow:    {label:"Tacoma + 23 ft trailer", trailer:true,  grade:[5,6,8],  costing:"truck"},

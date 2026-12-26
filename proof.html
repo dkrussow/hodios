@@ -37,7 +37,7 @@
   drawProfile(pD, route, m, bad, "grade", "line", labels);
   drawWindow(w1, m, runs.filter((_, i) => i % 3 === 0), runs.filter((_, i) => i % 3 === 0).reduce((a, b) => Math.abs(b.t0-best.t0) < Math.abs(a.t0-best.t0) ? b : a).t0);
   drawStrip(w2, runs, best.t0); drawCalendar(w3, runs, best.t0);
-  lg.innerHTML = ["Clear","Minor","Caution","Danger"].map((t, i) => `<span><i style="background:${LV_COL[i]}"></i>${t}</span>`).join("") + `<span><i style="background:${NODATA}"></i>beyond forecast</span><span><i class="night"></i>dark</span>`;
+  lg.innerHTML = ["Clear","Minor","Caution","Warning"].map((t, i) => `<span><i style="background:${LV_COL[i]}"></i>${t}</span>`).join("") + `<span><i style="background:${NODATA}"></i>beyond forecast</span><span><i class="night"></i>dark</span>`;
   document.body.dataset.ready = 1;
 })();
 </script></body></html>
