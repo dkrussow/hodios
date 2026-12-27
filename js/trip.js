@@ -227,11 +227,14 @@ function stopLine(icon, title, sub, p){
 }
 function renderStops(route, mile){
   ensureStops(route, mile);
-  const pick = kind => { const src = kind === "er" ? (route.svc ? route.svc.pois : []) : (route.stops ? route.stops.pois : []);
-    return src.find(p => p.kind === kind && p.mile >= mile - .2) || null; };
-  const rows = STOP_KINDS.map(([kind, label, icon]) => {
-    const p = pick(kind), loading = kind === "er" ? !route.svc : !route.stops;
-    if (!p) return stopLine(icon, label, loading ? "Looking it up…" : kind === "er" ? "None listed ahead on this route" : `None listed in the next ${STOPS_AHEAD} mi`, null);
+  const fromSvc = kind => kind === "er" || kind === "tesla";
+  const pick = kind => { const src = fromSvc(kind) ? (route.svc ? route.svc.pois : []) : (route.stops ? route.stops.pois : []);
+    return src.find(p => (kind === "tesla" ? p.kind === "ev" && p.tesla && p.off < 2.2 : p.kind === kind) && p.mile >= mile - .2) || null; };
+  // electric car: the next Tesla Supercharger too (the line above already shows the next fast charger of any network)
+  const kinds = S.m && S.m.veh.ev ? [...STOP_KINDS, ["tesla", "Tesla Supercharger", "⚡"]] : STOP_KINDS;
+  const rows = kinds.map(([kind, label, icon]) => {
+    const p = pick(kind), loading = fromSvc(kind) ? !route.svc : !route.stops;
+    if (!p) return stopLine(icon, label, loading ? "Looking it up…" : fromSvc(kind) ? "None listed ahead on this route" : `None listed in the next ${STOPS_AHEAD} mi`, null);
     const name = p.name && p.name !== label ? p.name + (p.town ? ", " + p.town : "") : (p.town || "");
     return stopLine(icon, `${label} · ${Math.max(0, p.mile - mile).toFixed(0)} mi`, name, p);
   });
