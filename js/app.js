@@ -244,10 +244,12 @@ $("#d-ref").addEventListener("click", async () => {
 $("#d-exit").addEventListener("click", () => { $("#driver").hidden = true; if (watch != null) navigator.geolocation.clearWatch(watch); });
 
 /* ---------- place names fill in as you type (Photon, OpenStreetMap data; 3+ letters, after a short pause) ---------- */
-function suggestPlaces(inp, list){
+function suggestPlaces(inp, list, multi = false){
   let tm = null, ctl = null;
   inp.addEventListener("input", () => {
-    clearTimeout(tm); const q = inp.value.trim();
+    // Go through holds several places separated by ";": suggest for the last one and keep the ones before it
+    const parts = inp.value.split(";"), head = multi && parts.length > 1 ? parts.slice(0, -1).map(x => x.trim()).join("; ") + "; " : "";
+    clearTimeout(tm); const q = (multi ? parts[parts.length-1] : inp.value).trim();
     if (q.length < 3 || /^-?\d/.test(q) || [...list.options].some(o => o.value === inp.value)) return;
     tm = setTimeout(async () => {
       try {
@@ -262,13 +264,13 @@ function suggestPlaces(inp, list){
           if (!label || seen.has(label)) continue; seen.add(label);
           // remember where each suggestion is, so picking one needs no second lookup
           store.set("geo:" + label.toLowerCase(), {lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], name:label});
-          list.append(Object.assign(document.createElement("option"), {value:label}));
+          list.append(Object.assign(document.createElement("option"), {value:head + label}));
         }
       } catch (e) {}
     }, 350);
   });
 }
-suggestPlaces($("#from"), $("#from-list")); suggestPlaces($("#to"), $("#to-list"));
+suggestPlaces($("#from"), $("#from-list")); suggestPlaces($("#to"), $("#to-list")); suggestPlaces($("#vias"), $("#vias-list"), true);
 
 /* ---------- planning ---------- */
 async function geoOrHere(q){ return q.trim() ? geocode(q) : myLocation(); }
@@ -310,6 +312,19 @@ async function planSection(k){
   renderDays(); status(`Planning day ${k+1} of ${T.sections.length}…`);
   await planLeg(s.from, s.to, [], s.dep || null);
 }
+/* Progress bar while route 1 is worked out, read from the step messages: routing, elevation, forecasts, warnings. */
+let progPct = 0;
+function progress(m){
+  if (m == null) { $("#prog").hidden = true; return; }
+  if (m === "start") progPct = 0;
+  const f = (m.match(/(\d+) of (\d+)/) || []).slice(1).map(Number), frac = f.length && f[1] ? f[0]/f[1] : 0;
+  const p = /^Routing/.test(m) ? 4 : /reading elevation/.test(m) ? 8 : /stored highways/.test(m) ? 12 : /USGS elevation/.test(m) ? 12 + 48*frac
+          : /reading NWS forecasts…$/.test(m) ? 60 : /forecast points/.test(m) ? 60 + 15*frac : /Reading NWS forecasts/.test(m) ? 75 + 20*frac
+          : /warnings/.test(m) ? 96 : /avalanche/.test(m) ? 98 : progPct;
+  progPct = Math.max(progPct, Math.min(99, p));
+  $("#prog").hidden = false; $("#prog-fill").style.width = progPct.toFixed(0) + "%";
+  $("#prog-pct").textContent = `Route 1: ${progPct.toFixed(0)}%`;
+}
 async function planLeg(from, to, vias, dep){
   $("#go").disabled = true;
   try {
@@ -323,11 +338,13 @@ async function planLeg(from, to, vias, dep){
     };
     S.opts = null;
     const calc = m => { const n = S.opts ? S.opts.length : 0;
-      if (!n) { status(m); return; }
+      if (!n) { status(m); progress(m); return; }
+      progress(null);
       status(""); $("#calcbar").hidden = false;
       $("#calc-main").textContent = `Route ${n} is ready to use. Calculating alternate route ${n + 1}…`;
       $("#calc-sub").textContent = (n >= 2 ? "Looking for a route with no warnings. This can take a few minutes. " : "") + m; };
-    try { S.opts = await buildOptions(S.ctx, t0, calc); } finally { $("#calcbar").hidden = true; }
+    progress("start");
+    try { S.opts = await buildOptions(S.ctx, t0, calc); } finally { $("#calcbar").hidden = true; progress(null); }
     console.info("hodios-timing all-options", Math.round(performance.now() - tA), "ms", S.opts.map(o => o.label).join(" | "));
     S.fitted = false; replan(Math.ceil(t0/H3)*H3);
     status(""); $("#out").hidden = false;

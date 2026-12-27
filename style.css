@@ -85,3 +85,28 @@ canvas#profile{touch-action:pan-y}
 .calcbar small{color:var(--muted)}
 .spin{width:16px;height:16px;border:3px solid #e9c46a;border-top-color:var(--accent);border-radius:50%;animation:sp 1s linear infinite;flex:none}
 @keyframes sp{to{transform:rotate(360deg)}}
+
+/* progress bar while route 1 is calculated */
+.prog{display:flex;align-items:center;gap:10px;margin-top:10px}
+.prog-bar{flex:1;height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.prog-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--gold,#b8913a));border-radius:99px;transition:width .4s ease}
+.prog span{font:600 .85rem var(--mono);color:var(--muted);min-width:110px;text-align:right}
+
+/* ---------- home: a quiet Aegean-green band with a bronze Greek key, inscription wordmark ---------- */
+:root{--bronze:#a8823e;--deep:#123f35;--gold:#c9a24e}
+.hero{display:block;margin:0 calc(-1*max(16px,env(safe-area-inset-left,0px)));border-radius:0 0 14px 14px;overflow:hidden;
+  background:radial-gradient(120% 140% at 88% 0%,#2a7a66 0%,transparent 55%),linear-gradient(160deg,#1f6f5c 0%,var(--deep) 70%);color:#eef4f1;position:relative}
+@media (min-width:900px){.hero{margin:0;border-radius:14px}}
+.hero::after{content:"";display:block;height:14px;background-color:rgba(0,0,0,.18);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='14' viewBox='0 0 28 14'%3E%3Cpath d='M0 12.5H9.5V1.5H22.5V9.5H13.5V5.5H18.5' fill='none' stroke='%23c9a24e' stroke-width='1.6' stroke-linecap='square'/%3E%3Cpath d='M22.5 12.5H28' fill='none' stroke='%23c9a24e' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-repeat:repeat-x;background-position:0 50%;opacity:.9}
+.hero-in{display:flex;align-items:center;gap:16px;padding:22px 20px 18px}
+.hero-in img{border-radius:12px;flex:none;box-shadow:0 0 0 1px rgba(201,162,78,.45)}
+.wordmark{font:400 2.5rem/1 "Marcellus",Georgia,serif;letter-spacing:.14em;text-transform:none;margin:0;color:#fbfdfc}
+.tagline{margin:6px 0 0;max-width:56ch;color:#c9dcd4;font-size:1rem;line-height:1.4}
+@media (max-width:560px){.wordmark{font-size:2rem}.hero-in{padding:16px 16px 14px;gap:12px}.hero-in img{width:44px;height:44px}.tagline{font-size:.92rem}}
+.panel.plan{border-top:3px solid var(--bronze)}
+.vehrow{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.vehrow label:first-child{min-width:min(100%,300px)}
+.vehrow .check{align-self:center}
+.btn:focus-visible,.seg button:focus-visible,.opt-card:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
