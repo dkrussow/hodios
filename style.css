@@ -128,9 +128,9 @@ canvas#profile{touch-action:pan-y}
 .cell-ctl{display:flex;gap:4px;align-items:stretch}
 .leaflet-control .cell-sel{width:auto;min-width:0;height:auto;margin:0}
 .cell-btn{white-space:nowrap}
-.cell-sel{font:inherit;font-size:13px;border-radius:6px;border:1px solid #8a9a92;background:#fff;color:var(--deep);padding:4px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
-.cell-btn{font:inherit;font-size:13px;padding:5px 10px;border-radius:6px;border:1px solid #8a9a92;background:#fff;color:var(--deep);cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.25)}
-.cell-btn[aria-pressed="true"]{background:var(--deep);color:#fff;border-color:var(--deep)}
+.cell-sel{font:inherit;font-size:13px;border-radius:6px;border:1px solid var(--line,#8a9a92);background:var(--panel,#fff);color:var(--fg,#123f35);padding:4px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.cell-btn{font:inherit;font-size:13px;padding:5px 10px;border-radius:6px;border:1px solid var(--line,#8a9a92);background:var(--panel,#fff);color:var(--fg,#123f35);cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.cell-btn[aria-pressed="true"]{background:var(--accent,var(--deep));color:var(--panel,#fff);border-color:var(--accent,var(--deep))}
 .cell-btn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .cell-ov{image-rendering:pixelated}
 #cellnote{margin:6px 0 0;font-size:13px}
