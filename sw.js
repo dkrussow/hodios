@@ -9,5 +9,7 @@ self.addEventListener("fetch", e => {
   const lib = /^https:\/\/(unpkg\.com\/leaflet@|cdn\.jsdelivr\.net\/npm\/geotiff@)/.test(e.request.url);
   if (e.request.method !== "GET" || (u.origin !== location.origin && !lib) || u.pathname.includes("/data/")) return;
   e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(k => k.put(e.request, c)); return r; })
-    .catch(() => caches.match(e.request)));
+    // offline: a page opened with a different address (a shared plan link, ?fixture=…) still gets the app, so saved trips open
+    .catch(async () => (await caches.match(e.request)) || (e.request.mode === "navigate" &&
+      ((await caches.match(e.request, {ignoreSearch:true})) || (await caches.match(new URL("./", location).href)) || (await caches.match(new URL("index.html", location).href)))) || Response.error()));
 });

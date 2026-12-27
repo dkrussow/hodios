@@ -15,6 +15,7 @@ canvas#profile{height:290px} canvas#win{height:220px}
 .lv{display:inline-block;font:700 .8rem var(--display);letter-spacing:.08em;text-transform:uppercase;padding:3px 8px;border-radius:99px;color:#fff}
 .lv.l0{background:var(--lv0)} .lv.l1{background:var(--lv1)} .lv.l2{background:var(--lv2)} .lv.l3{background:var(--lv3)} .lv.l-1{background:#8a948f}
 .depart{position:sticky;bottom:0;z-index:5;box-shadow:0 -4px 16px rgba(0,0,0,.08)}
+@media (max-width:700px),(max-height:560px){.depart{position:static;box-shadow:none}}   /* on phones the pinned panel hid most of the screen */
 .depart .when{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font:600 1.05rem var(--body)}
 .depart .when b{font:700 1.2rem var(--display);letter-spacing:.03em}
 input[type=range]{padding:0;height:36px;accent-color:var(--accent)}

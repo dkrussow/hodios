@@ -50,8 +50,11 @@ function shortBriefing(m, sim){
   runs.sort((x, y) => y.gl - x.gl || y.g - x.g);
   for (const r of runs.slice(0, 2)) if (r.gl >= Math.max(2, lv > wlv ? lv : 3))
     lines.push(`${LEVEL[r.gl]}: ${r.never ? r.never + " (never with a trailer)" : `${r.g.toFixed(0)}% grade${m.veh.trailer ? " (towing)" : ""}`}, near ${r.place || "mile " + r.from.toFixed(0)} (miles ${r.from.toFixed(0)}–${r.to.toFixed(0)}).`);
+  // red that comes only from gaps in gas, chargers, help or signal: the same at any hour, so say so
+  const fixed = lv >= 3 && Math.max(...sim.bins.map((r, i) => Math.max(r.wcl ?? r.cl, m.bins[i].gl))) < 3;
+  if (fixed) lines.push("The red on this route is from long gaps in gas, chargers, help or cell signal. Waiting won't change it: plan fuel and check-ins, or pick another route.");
   if (sim.nightMi > 1) lines.push(`About ${sim.nightMi.toFixed(0)} miles after dark (advisory).`);
-  return {lv, lines};
+  return {lv, lines, fixed};
 }
 
 /* Two-hour blocks from departure: where you are, the high point, temperature, and what to expect. */
@@ -85,9 +88,12 @@ function fullBriefing(m, sim){
 /* A few plain-word suggestions comparing departures. */
 function suggestions(m, sim, best){
   const out = [];
-  if (best && best.t0 !== sim.t0 && best.score < sim.score - 5)
+  // waiting only helps with weather; gas, charger and no-signal gaps are the same at every hour
+  const wxWorst = (r, i) => Math.max(r.wcl ?? r.cl, m.bins[i].gl);
+  const simWx = Math.max(...sim.bins.map(wxWorst)), bestWx = best ? Math.max(...best.bins.map(wxWorst)) : 9;
+  if (best && best.t0 !== sim.t0 && best.score < sim.score - 5 && bestWx < simWx)
     out.push(`Safer option: leave ${fmtT(best.t0)} (${LEVEL[best.worst]} at worst, arrive ${fmtT(best.arrive, false)}).`);
-  const s = stretches(m, sim, 3)[0];
+  const s = stretches(m, sim, 3, "wcl")[0];   // weather red only
   if (s && s.t0 - sim.t0 > 2*H3) out.push(`If you leave now, consider waiting before ${s.places[0] || "mile " + s.from.toFixed(0)} until conditions improve; check the slider for when it clears.`);
   if (m.veh.trailer && sim.bins.some(r => /Chain control/.test(r.why.join()))) out.push("Trailer: chain control expected. Wait it out or drop the trailer plan.");
   return out;
