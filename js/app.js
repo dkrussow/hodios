@@ -2,7 +2,7 @@
 "use strict";
 const $ = s => document.querySelector(s);
 const Q = new URLSearchParams(location.search);
-const S = {route:null, wx:null, m:null, sim:null, runs:[], cand:[], layer:"combined", style:Q.get("style")||"fill", now:Date.now()};
+const S = {route:null, wx:null, m:null, sim:null, runs:[], cand:[], layer:"combined", style:Q.get("style")||"fill", now:Date.now(), camsOn:store.get("cams", false)};
 const status = (msg, err) => { const s = $("#status"); s.textContent = msg; s.classList.toggle("err", !!err); };
 
 /* ---------- disclaimer, shown once per device ---------- */
@@ -46,8 +46,14 @@ function drawMap(){
       b.onclick = () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", String(on)); cellLayer(map, on); note(); };
       sel.onchange = () => { if (!cellUse(sel.value, map)) return; note();
         (S.opts || []).forEach(o => { o.route.cov = null; o.route.covP = null; o.models = {}; }); if (S.route) replan(S.sim ? S.sim.t0 : null); };
+      // travel cameras: pins on the route; a click shows the latest picture and, for Caltrans, live video
+      const cb = L.DomUtil.create("button", "cell-btn", w); cb.type = "button"; cb.textContent = "Cameras"; cb.setAttribute("aria-pressed", String(!!S.camsOn));
+      cb.title = "Show traffic cameras along the route";
+      cb.onclick = () => { S.camsOn = !S.camsOn; cb.setAttribute("aria-pressed", String(S.camsOn)); store.set("cams", S.camsOn); if (S.camsOn) ensureCams(); if (S.m) drawMap(); };
       return w; }});
-    new CellBtn().addTo(map); }
+    new CellBtn().addTo(map);
+    map.on("popupopen", e => { const btn = e.popup.getElement().querySelector("[data-cam]");
+      if (btn) btn.onclick = () => { const c = S.route.cams[+btn.dataset.cam]; if (c) camPlay(c); }; }); }
   mapLines.forEach(l => l.remove()); mapMarks.forEach(l => l.remove()); mapLines = []; mapMarks = [];
   const {route, m, sim} = S;
   (S.opts || []).forEach((o, k) => { if (k === S.sel) return;
@@ -67,6 +73,8 @@ function drawMap(){
     mapMarks.push(L.circleMarker([p.lat, p.lon], {radius:p.kind === "er" ? 6 : 4, color:"#fff", weight:1.5, fillColor:col, fillOpacity:1})
       .bindTooltip(`${SVC_KIND[p.kind]}: ${p.name}${p.town ? ", " + p.town : ""} · mile ${p.mile.toFixed(0)}${p.off > .3 ? `, ${p.off.toFixed(1)} mi off route` : ""}${p.hours ? " · " + p.hours : ""}`).addTo(map));
   }
+  if (S.camsOn && route.cams) route.cams.forEach((c, k) => mapMarks.push(L.marker([c.lat, c.lon], {icon:L.divIcon({className:"cam-pin", html:"", iconSize:[18, 18]}), title:c.name, keyboard:true})
+    .bindPopup(() => camHTML(c, k), {maxWidth:340, minWidth:260}).addTo(map)));
   const advSeen = new Set();
   for (const b of m.bins) for (const a of b.adv || []) { const id = a.type + (a.id || a.place); if (advSeen.has(id)) continue; advSeen.add(id);
     const full = a.type === "closure" && a.kind === "Full", col = a.type === "chains" ? "#1f5fbf" : full ? "#c0392b" : "#e07b1a";
@@ -474,6 +482,13 @@ function ensureHaz(o, force){
   }).catch(e => { console.warn("hazards", e); o.route.hazP = null; });
   return o.route.hazP;
 }
+/* Traffic cameras along the shown route, loaded when the Cameras button is on. */
+function ensureCams(){
+  const r = S.route; if (!r || r.cams || r.camsP) return;
+  status("Loading traffic cameras along the route…");
+  r.camsP = fetchCameras(r).then(c => { r.cams = c; r.camsP = null; if (S.route === r) { drawMap(); status(c.length ? `${c.length} traffic camera${c.length === 1 ? "" : "s"} along the route. Tap a camera pin to see it.` : "No traffic cameras found along this route."); } })
+    .catch(e => { r.camsP = null; console.warn("cameras", e); status("Couldn't load traffic cameras. Try again later.", true); });
+}
 /* Cell coverage tiles along every route option (static files in data/cell). */
 function ensureCov(o){
   if (!o || o.route.cov || o.route.covP) return;
@@ -484,6 +499,7 @@ function ensureCov(o){
 }
 function replan(dep){
   if (!S.route) return;
+  if (S.camsOn) ensureCams();
   (S.opts || []).forEach(ensureCov);
   (S.opts || []).forEach(o => ensureAdv(o));
   (S.opts || []).forEach(o => ensureHaz(o));

@@ -1,6 +1,7 @@
-# Oregon closures and incidents: ODOT's TripCheck API can't be read from a web page (no CORS), so this job copies
-# it every 15 minutes to the oregon-data branch, which the page reads from raw.githubusercontent.com.
-name: Oregon road data
+# State road data the page can't read directly: ODOT TripCheck (no CORS) and UDOT Traffic (no CORS, ten calls a minute
+# per key). Every 15 minutes this job copies closures, incidents and camera lists to the oregon-data branch, which the
+# page reads from raw.githubusercontent.com. A failed source keeps its last good copy.
+name: State road data
 on:
   schedule:
     - cron: "*/15 * * * *"
@@ -25,8 +26,27 @@ jobs:
           curl -sf --retry 3 --max-time 60 -H "Accept: application/json" -H "Ocp-Apim-Subscription-Key: $ODOT_KEY" \
             https://api.odot.state.or.us/tripcheck/Incidents -o /tmp/inc.json
           mkdir -p /tmp/out && python3 tools/oregon.py /tmp/inc.json /tmp/out/oregon.json
+          # camera list changes rarely; keep the last good copy if this fetch fails
+          if curl -sf --retry 3 --max-time 60 -H "Accept: application/json" -H "Ocp-Apim-Subscription-Key: $ODOT_KEY" \
+            https://api.odot.state.or.us/tripcheck/Cctv/Inventory -o /tmp/cams.json; then
+            python3 tools/oregon_cams.py /tmp/cams.json /tmp/out/oregon-cams.json
+          else
+            curl -sf https://raw.githubusercontent.com/${{ github.repository }}/oregon-data/oregon-cams.json -o /tmp/out/oregon-cams.json || true
+          fi
+      - name: Fetch UDOT events and cameras
+        env:
+          UDOT_KEY: 5dfb7ffd26574fc09bb3edd303ffec8e   # free UDOT Traffic key; the owner agreed keys can be public
+        run: |
+          base=https://www.udottraffic.utah.gov/api/v2/get
+          if curl -sf --retry 2 --max-time 60 "$base/event?key=$UDOT_KEY&format=json" -o /tmp/ut-ev.json; then
+            curl -sf --retry 2 --max-time 60 "$base/cameras?key=$UDOT_KEY&format=json" -o /tmp/ut-cams.json || true
+            python3 tools/utah.py /tmp/ut-ev.json /tmp/ut-cams.json /tmp/out/utah.json /tmp/out/utah-cams.json
+          fi
+          for f in utah.json utah-cams.json; do
+            [ -s /tmp/out/$f ] || curl -sf https://raw.githubusercontent.com/${{ github.repository }}/oregon-data/$f -o /tmp/out/$f || true
+          done
       - name: Publish to the oregon-data branch
         run: |
-          cd /tmp/out && git init -q -b oregon-data && git add oregon.json
+          cd /tmp/out && git init -q -b oregon-data && git add .
           git -c user.name="hodios-data" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Oregon road data"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" oregon-data
