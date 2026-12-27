@@ -143,3 +143,10 @@ canvas#profile{touch-action:pan-y}
 .ignore legend{padding:0;margin-bottom:4px;color:var(--muted);font-size:.85rem}
 .ignore .check{display:flex;gap:6px;align-items:center}
 .ignore .check input{width:auto;margin:0}
+.cell-ctl .cell-btn + .cell-btn{margin-left:0}
+.cam-pin{width:18px;height:18px;border-radius:5px;background:var(--accent,#1f6f5c) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'%3E%3Crect x='3' y='7' width='13' height='10' rx='2'/%3E%3Cpath d='M16 11l5-3v8l-5-3z'/%3E%3C/svg%3E") center/14px no-repeat;border:1.5px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.cam-pop img{display:block;width:100%;margin:6px 0;border-radius:6px;background:var(--line,#ddd);min-height:60px}
+.cam-pop .note{margin:2px 0 0}
+.cam-card{width:min(720px,100%);padding:12px;gap:8px}
+.cam-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.cam-card video{width:100%;max-height:70vh;background:#000;border-radius:8px}
