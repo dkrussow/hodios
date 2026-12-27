@@ -164,6 +164,7 @@ function renderFuelForm(){
 /* ---------- wiring ---------- */
 (function wireTrip(){
   $("#gpx").addEventListener("click", downloadGPX);
+  $("#gmaps").addEventListener("click", () => store.set("navapp", "google")); $("#amaps").addEventListener("click", () => store.set("navapp", "apple"));
   $("#family").addEventListener("click", () => { const p = $("#fampanel"); p.hidden = !p.hidden; if (!p.hidden) { renderFamily(); p.scrollIntoView({behavior:"smooth", block:"nearest"}); } });
   $("#fam-send").addEventListener("click", () => shareText(familyText(), "Hodios trip plan", $("#fam-send").parentElement));
   $("#d-checkin").addEventListener("click", () => shareText(checkinText(), "Hodios check-in", $("#d-checkin").parentElement));
@@ -196,18 +197,43 @@ function ensureStops(route, mile){
       const kind = t.highway ? "rest" : "food"; let bi = a, bd = 1e18;
       for (let i = a; i <= b; i += 3) { const dd = hav([lat, lon], P[i]); if (dd < bd) { bd = dd; bi = i; } }
       if (bd > (kind === "rest" ? .3 : 1)*M_PER_MI) continue;
-      out.push({kind, name:t.name || (kind === "rest" ? "Rest stop" : "Food"), town:t["addr:city"] || "", mile:d[bi]/M_PER_MI, off:bd/M_PER_MI, hours:t.opening_hours || ""}); }
+      out.push({kind, name:t.name || (kind === "rest" ? "Rest stop" : "Food"), town:t["addr:city"] || "", lat, lon, mile:d[bi]/M_PER_MI, off:bd/M_PER_MI, hours:t.opening_hours || ""}); }
     out.sort((x, y) => x.mile - y.mile); route.stops = {from, to, pois:out}; stopsQ = null;
     if (!$("#driver").hidden) renderDriver();
   }).catch(e => { console.warn("stops", e); stopsQ = null; });
 }
-/* One line: the next food, rest area and hospital, with miles from here. */
-function nextStopsRow(route, mile){
+/* Driver mode: the next food, rest area and hospital, each on its own line with an icon, miles from here and a
+   Go to button that starts navigation there. */
+const STOP_KINDS = [["food", "Food", "🍴"], ["rest", "Rest stop", "🚻"], ["er", "Hospital", "🏥"]];
+/* Navigation app for Go to: the one last used from "Send to navigation", else Apple Maps on iPhone and iPad, Google elsewhere. */
+function navApp(){
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  return store.get("navapp", ios ? "apple" : "google");
+}
+function goToLink(p){
+  const at = `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+  return navApp() === "apple" ? `https://maps.apple.com/?daddr=${at}&dirflg=d`
+    : "https://www.google.com/maps/dir/?" + new URLSearchParams({api:"1", destination:at, travelmode:"driving", dir_action:"navigate"});
+}
+function goToButton(p){
+  const a = document.createElement("a"); a.className = "btn go"; a.textContent = "Go to"; a.href = goToLink(p);
+  a.target = "_blank"; a.rel = "noopener"; a.setAttribute("aria-label", `Navigate to ${p.name || "this stop"}`); return a;
+}
+function stopLine(icon, title, sub, p){
+  const d = document.createElement("div"); d.className = "stop";
+  d.innerHTML = `<span class="ic" aria-hidden="true"></span><span class="tx"><b></b><small></small></span>`;
+  d.querySelector(".ic").textContent = icon; d.querySelector("b").textContent = title; d.querySelector("small").textContent = sub;
+  if (p && p.lat != null) d.append(goToButton(p)); return d;
+}
+function renderStops(route, mile){
   ensureStops(route, mile);
   const pick = kind => { const src = kind === "er" ? (route.svc ? route.svc.pois : []) : (route.stops ? route.stops.pois : []);
     return src.find(p => p.kind === kind && p.mile >= mile - .2) || null; };
-  const fmt = (p, label) => p ? `${label} ${Math.max(0, p.mile - mile).toFixed(0)} mi${p.name && p.name !== label ? ` (${p.name}${p.town ? ", " + p.town : ""})` : ""}` : null;
-  const parts = [fmt(pick("food"), "Food"), fmt(pick("rest"), "Rest stop"), fmt(pick("er"), "Hospital")].filter(Boolean);
-  if (!parts.length) return route.stops ? null : "Looking up food and rest areas ahead…";
-  return "Next: " + parts.join(" · ");
+  const rows = STOP_KINDS.map(([kind, label, icon]) => {
+    const p = pick(kind), loading = kind === "er" ? !route.svc : !route.stops;
+    if (!p) return stopLine(icon, label, loading ? "Looking it up…" : kind === "er" ? "None listed ahead on this route" : `None listed in the next ${STOPS_AHEAD} mi`, null);
+    const name = p.name && p.name !== label ? p.name + (p.town ? ", " + p.town : "") : (p.town || "");
+    return stopLine(icon, `${label} · ${Math.max(0, p.mile - mile).toFixed(0)} mi`, name, p);
+  });
+  $("#d-stops").replaceChildren(...rows);
 }

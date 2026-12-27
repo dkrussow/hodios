@@ -43,12 +43,13 @@ async function evaluate(raw, ctx, label, via, say){
 
 /* Quick weather check of a raw route at departure t0: forecast every ~30 miles at the time you'd get there,
    using the forecast cell's own elevation. No USGS elevation needed. Returns the red checkpoints. */
-async function screenRaw(raw, t0, veh){
+async function screenRaw(raw, t0, veh, stopped = () => false){
   const shp = raw.shape, cum = [0]; for (let i = 1; i < shp.length; i++) cum.push(cum[i-1] + hav(shp[i-1], shp[i]));
   const total = cum[cum.length-1], secPerM = raw.minutes*60/total, picks = [];
   for (let x = 15*M_PER_MI, i = 0; x < total; x += 30*M_PER_MI) { while (cum[i] < x) i++; picks.push(i); }
   const red = [];
   await pool(picks, 6, async i => {
+    if (stopped()) return;
     try {
       const meta = await pointMeta(shp[i][0], shp[i][1]), gr = await gridData(meta.grid);
       const k = i < shp.length-1 ? i+1 : i-1;
@@ -74,9 +75,13 @@ async function buildOptions(ctx, t0, say){
   const raws = await routeRaw(locs, ctx.costing, ctx.vias.length ? 0 : 2);
   const opts = [await evaluate(raws[0], ctx, "Fastest", ctx.vias, say)];
   watchAdds(opts, ctx); ctx.onAdd && ctx.onAdd(opts);
-  const alt = raws.slice(1).find(r => overlap(r.shape, raws[0].shape) < .75 && r.minutes < raws[0].minutes*1.6);
-  if (alt) opts.push(await evaluate(alt, ctx, "Alternate", ctx.vias, say));
-  await findClear(opts, ctx, t0, say, !alt);
+  // Routes 2 and 3 can be stopped by the driver (ctx.cancel): every progress message checks it and throws, which
+  // ends the work at the next step; routes already found stay.
+  try {
+    const alt = raws.slice(1).find(r => overlap(r.shape, raws[0].shape) < .75 && r.minutes < raws[0].minutes*1.6);
+    if (alt) opts.push(await evaluate(alt, ctx, "Alternate", ctx.vias, say));
+    await findClear(opts, ctx, t0, say, !alt);
+  } catch (e) { if (!e.cancelled) throw e; opts.cancelled = true; }
   return opts;
 }
 
@@ -125,7 +130,7 @@ async function findClear(opts, ctx, t0, say, needAlt = false){
       if ([...seen, ...raws.map(r => r.raw.shape), ...fresh.map(r => r.raw.shape)].some(sh => overlap(g.raw.shape, sh) > .8)) continue;
       fresh.push(g);
     }
-    await Promise.all(fresh.map(async g => { const redPts = await screenRaw(g.raw, t0, VEH[ctx.vk]); hotS.push(...redPts); raws.push({...g, red:redPts.length}); }));
+    await Promise.all(fresh.map(async g => { const redPts = await screenRaw(g.raw, t0, VEH[ctx.vk], () => ctx.cancel); hotS.push(...redPts); raws.push({...g, red:redPts.length}); }));
   }
   raws.sort((a, b) => (a.red - b.red) || (a.raw.minutes - b.raw.minutes));
   console.info("hodios-routes tried", calls, "kept", raws.map(r => `${r.via.map(v => v.name.split(",")[0]).join("+")} ${Math.round(r.raw.minutes)}min red=${r.red}`).join(" | "));

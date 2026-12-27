@@ -150,3 +150,22 @@ canvas#profile{touch-action:pan-y}
 .cam-card{width:min(720px,100%);padding:12px;gap:8px}
 .cam-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .cam-card video{width:100%;max-height:70vh;background:#000;border-radius:8px}
+/* Plan your trip: the main button, large */
+.btn.go-big{font-size:1.25rem;padding:18px 34px;min-height:60px;min-width:min(100%,320px)}
+@media (max-width:560px){.btn.go-big{width:100%}}
+/* Cancel additional trip planning, inside the calculating bar */
+.calcbar>span:nth-child(2){flex:1}
+.calcbar #calc-stop{flex:none;white-space:normal;text-align:center}
+@media (max-width:560px){.calcbar{flex-wrap:wrap}.calcbar #calc-stop{width:100%}}
+/* Driver mode next stops: one line each, big icon, Go to button */
+.driver .stops{display:grid;gap:10px}
+.driver .stop{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:center;background:#1a211e;border-radius:12px;padding:12px 14px}
+.driver .stop .ic{font-size:2rem;line-height:1;text-align:center}
+.driver .stop b{display:block;font:700 1.35rem var(--display)}
+.driver .stop small{display:block;color:#c4d0ca;font-size:1rem;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.driver .stop .tx{min-width:0}
+.driver .btn.go{font-size:1.05rem;padding:14px 18px;min-height:52px}
+.driver .row .btn.go{padding:10px 14px;min-height:44px}
+.driver .d-wake{display:flex;gap:10px;align-items:center;font-size:1.1rem;color:#c4d0ca;flex-wrap:wrap}
+.driver .d-wake input{width:26px;height:26px}
+.driver .d-wake span{font-size:.95rem;color:#ffb36b}
