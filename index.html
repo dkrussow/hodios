@@ -5,17 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Hodios · God of the Road</title>
 <meta name="description" content="Hodios: when to leave, which way to go. Route grades and the forecast at the hour you reach each mile.">
-<meta name="theme-color" content="#1f6f5c">
+<meta name="theme-color" content="#0a1411">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Hodios">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Marcellus&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Unbounded:wght@700;800&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
 <div class="gate" id="gate" hidden>
@@ -62,11 +63,19 @@
 
 <div class="wrap">
   <header class="hero">
+    <svg class="hero-sky" viewBox="0 0 1000 300" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+      <g fill="#f0d58a"><circle class="tw" cx="520" cy="40" r="1.6"/><circle class="tw" cx="610" cy="22" r="1.2"/><circle class="tw" cx="960" cy="30" r="1.3"/><circle class="tw" cx="985" cy="130" r="1.2"/><circle cx="700" cy="56" r="1"/></g>
+      <g class="stars-big"><g stroke="#e9c46a" stroke-width="1.2" fill="none" opacity=".8"><path d="M720 130 L770 80 L830 92 L875 40 L940 30"/><path d="M830 92 L850 150"/></g>
+      <g fill="#ffe7a3"><circle cx="720" cy="130" r="4"/><circle cx="770" cy="80" r="3.4"/><circle cx="830" cy="92" r="4.6"/><circle cx="875" cy="40" r="3.4"/><circle cx="940" cy="30" r="5"/><circle cx="850" cy="150" r="3"/></g></g>
+      <g fill="none" stroke="#3fbf87" stroke-width="1.2"><path d="M0 300 C170 240 310 280 470 236 S800 214 1000 250" opacity=".9"/><path d="M0 286 C170 224 310 262 470 220 S800 196 1000 232" opacity=".6"/><path d="M0 272 C170 208 310 246 470 204 S800 180 1000 216" opacity=".4"/><path d="M0 258 C170 192 310 230 470 188 S800 164 1000 200" opacity=".25"/></g>
+      <path d="M0 300 C170 254 310 294 470 250 S800 230 1000 266 V300Z" fill="#3a2716"/>
+    </svg>
     <div class="hero-in">
-      <img src="icons/icon.svg" alt="" width="56" height="56">
+      <img src="icons/icon.svg" alt="" width="64" height="64">
       <div>
+        <p class="eyebrow">God of the road</p>
         <h1 class="wordmark">Hodios</h1>
-        <p class="tagline">God of the road. Weather, grades, gas and help along your route, at the hour you reach each mile. <button type="button" class="linkbtn" id="tour-open">How it works</button> <button type="button" class="linkbtn" id="fb-open">Send feedback</button></p>
+        <p class="tagline">Weather, grades, gas and help along your route, at the hour you reach each mile. <button type="button" class="linkbtn" id="tour-open">How it works</button> <button type="button" class="linkbtn" id="fb-open">Send feedback</button></p>
       </div>
     </div>
   </header>
