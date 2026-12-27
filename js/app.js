@@ -260,6 +260,8 @@ function renderDriver(){
     d.innerHTML = `<i style="background:${colOf(Math.max(lv, sv ? sv.lg : 0))}"></i><span></span><b></b>`; d.querySelector("span").textContent = msg;
     $("#d-ahead").prepend(d);
   }
+  if (typeof nextStopsRow === "function") { const t = nextStopsRow(route, m.bins[k].from);
+    if (t) { const d = document.createElement("div"); d.className = "row"; d.innerHTML = `<i style="background:transparent"></i><span></span><b></b>`; d.querySelector("span").textContent = t; $("#d-ahead").append(d); } }
   const cv = $("#d-prof"), sub = {...route};
   drawProfile(cv, route, m, live, "combined", "fill", [], m.bins[k].from);
 }

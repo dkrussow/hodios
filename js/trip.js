@@ -174,3 +174,40 @@ function renderFuelForm(){
   renderFuelForm();
   $("#vehicle").addEventListener("change", renderFuelForm); $("#trailer").addEventListener("change", renderFuelForm);
 })();
+
+/* ---------- next stops in driver mode: food, rest area, hospital ahead ----------
+   Food and rest areas come from OpenStreetMap for the next ~80 miles only (a whole route's restaurants would be a
+   heavy query for the free servers); fetched when driver mode opens and again when you near the end of that stretch. */
+const STOPS_AHEAD = 80;
+let stopsQ = null;
+function ensureStops(route, mile){
+  const st = route.stops;
+  if (stopsQ || (st && mile >= st.from && mile + 20 <= st.to) || (st && st.to >= route.miles)) return;
+  const from = Math.max(0, mile - 2), to = Math.min(route.miles, mile + STOPS_AHEAD), d = route.d, P = route.P;
+  let a = 0; while (a < d.length-1 && d[a]/M_PER_MI < from) a++;
+  let b = a; while (b < d.length-1 && d[b]/M_PER_MI < to) b++;
+  const boxes = []; for (let i = a; i < b; i += Math.max(1, Math.round(20*M_PER_MI/route.step))) {
+    const seg = P.slice(i, Math.min(b, i + Math.round(20*M_PER_MI/route.step)) + 1), la = seg.map(p => p[0]), lo = seg.map(p => p[1]);
+    boxes.push(`${(Math.min(...la)-.02).toFixed(3)},${(Math.min(...lo)-.025).toFixed(3)},${(Math.max(...la)+.02).toFixed(3)},${(Math.max(...lo)+.025).toFixed(3)}`); }
+  const q = `[out:json][timeout:60];(` + boxes.map(bb => `nwr["amenity"~"^(restaurant|fast_food|cafe)$"](${bb});nwr["highway"~"^(rest_area|services)$"](${bb});`).join("") + `);out center tags;`;
+  stopsQ = overpass(q).then(j => {
+    const out = [];
+    for (const e of j.elements || []) { const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon; if (lat == null) continue;
+      const kind = t.highway ? "rest" : "food"; let bi = a, bd = 1e18;
+      for (let i = a; i <= b; i += 3) { const dd = hav([lat, lon], P[i]); if (dd < bd) { bd = dd; bi = i; } }
+      if (bd > (kind === "rest" ? .3 : 1)*M_PER_MI) continue;
+      out.push({kind, name:t.name || (kind === "rest" ? "Rest stop" : "Food"), town:t["addr:city"] || "", mile:d[bi]/M_PER_MI, off:bd/M_PER_MI, hours:t.opening_hours || ""}); }
+    out.sort((x, y) => x.mile - y.mile); route.stops = {from, to, pois:out}; stopsQ = null;
+    if (!$("#driver").hidden) renderDriver();
+  }).catch(e => { console.warn("stops", e); stopsQ = null; });
+}
+/* One line: the next food, rest area and hospital, with miles from here. */
+function nextStopsRow(route, mile){
+  ensureStops(route, mile);
+  const pick = kind => { const src = kind === "er" ? (route.svc ? route.svc.pois : []) : (route.stops ? route.stops.pois : []);
+    return src.find(p => p.kind === kind && p.mile >= mile - .2) || null; };
+  const fmt = (p, label) => p ? `${label} ${Math.max(0, p.mile - mile).toFixed(0)} mi${p.name && p.name !== label ? ` (${p.name}${p.town ? ", " + p.town : ""})` : ""}` : null;
+  const parts = [fmt(pick("food"), "Food"), fmt(pick("rest"), "Rest stop"), fmt(pick("er"), "Hospital")].filter(Boolean);
+  if (!parts.length) return route.stops ? null : "Looking up food and rest areas ahead…";
+  return "Next: " + parts.join(" · ");
+}
