@@ -179,12 +179,17 @@ for (const x of $("#barmode").children) x.setAttribute("aria-pressed", x.dataset
 $("#barmode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
   for (const x of $("#barmode").children) x.setAttribute("aria-pressed", x === b); S.bars = b.dataset.b; store.set("bars", S.bars); if (S.sim) renderAll(); });
 $("#now").addEventListener("click", () => pick(S.cand[0]));
+/* Ignore boxes for the route search; the route's colors still show everything. */
+const IGN = new Set(store.get("ignore", []));
+$("#ignore").insertAdjacentHTML("beforeend", IGNORE_KINDS.map(([k, t]) => `<label class="check"><input type="checkbox" value="${k}" ${IGN.has(k) ? "checked" : ""}> ${t}</label>`).join(""));
+$("#ignore").addEventListener("change", e => { e.target.checked ? IGN.add(e.target.value) : IGN.delete(e.target.value); store.set("ignore", [...IGN]); });
 $("#reselect").addEventListener("click", async () => {
   if (!S.ctx) { $("#plan-form").scrollIntoView({behavior:"smooth"}); return; }
-  $("#reselect").disabled = true; S.ctx.vk = vehKey(); S.ctx.veh = vehNow();
+  $("#reselect").disabled = true; S.ctx.vk = vehKey(); S.ctx.veh = vehNow(); S.ctx.ign = new Set(IGN);
+  const ignTxt = IGN.size ? ` (ignoring ${IGNORE_KINDS.filter(([k]) => IGN.has(k)).map(([, t]) => t.toLowerCase()).join(", ")})` : "";
   try { const o = await findClear(S.opts, S.ctx, S.sim.t0, m => status(m));
     const k = o ? S.opts.indexOf(o) : -1;
-    status(!o ? "No route without warnings found at this departure. Try another departure time." : k === S.sel ? "This route already has no warnings at this departure." : `Route ${k+1} has no warnings at this departure; showing it now.`);
+    status(!o ? `No route without warnings found at this departure${ignTxt}. Try another departure time, or tick more warnings to ignore.` : k === S.sel ? `This route already has no warnings at this departure${ignTxt}.` : `Route ${k+1} has no warnings at this departure${ignTxt}; showing it now.`);
     if (o && k !== S.sel) { S.fitted = false; selectOption(k); }
   } catch (e) { status(e.message || String(e), true); }
   finally { $("#reselect").disabled = false; }

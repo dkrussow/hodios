@@ -135,11 +135,14 @@ function simulate(m, t0){
     else {
       const mi = bin.to - bin.from, W = [0, 1, 3, 12], wcl = c.cl;
       // support (gas, chargers, help) for the trip's preset, stricter when the weather is bad or it is dark
+      // per-kind levels, so the route search can ignore kinds the driver doesn't care about this trip
+      r.wcl = wcl; r.wxNoWind = c.cl > Math.max(c.wl, c.wd) ? c.cl : c.wl; r.sg = 0; r.se = 0; r.sc = 0;
       if (bin.sv && m.sup) { const s = supportAt(m.sup, bin.sv, c.cl >= 2 ? "weather" : c.night ? "dark" : null); r.sl = s.lv;
+        r.sg = m.sup.preset.counts ? s.lg : s.scored; r.se = m.sup.preset.counts ? s.le : 0;
         if (s.scored > r.cl) { r.cl = s.scored; r.why = [...s.why.map(w => "Support: " + w), ...r.why]; } }
       // cell signal (Dave's limits: 30 mi without signal = Caution, over 50 = Warning), tightened the same way
       if (bin.cg && m.cell) { const k = cellLevel(m.veh, bin, c.cl >= 2 ? "weather" : c.night ? "dark" : null); r.sl = Math.max(r.sl ?? 0, k.lv);
-        if (k.scored > r.cl) r.cl = k.scored; if (k.scored) r.why = [...k.why.map(w => "Support: " + w), ...r.why]; }
+        r.sc = k.scored; if (k.scored > r.cl) r.cl = k.scored; if (k.scored) r.why = [...k.why.map(w => "Support: " + w), ...r.why]; }
       parts.weather += mi*W[wcl]; parts.support += mi*(W[r.cl] - W[wcl]); parts.grade += mi*W[Math.max(0, bin.gl - 1)]*.5;
       score += mi*W[r.cl]; if (c.night) nightMi += mi;
     }
