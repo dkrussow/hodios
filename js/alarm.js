@@ -96,7 +96,7 @@
       const li = document.createElement("li"), s = document.createElement("span"), b = document.createElement("button");
       s.textContent = `${label(x.display_title)}, started ${tm(Date.parse(x.run_started_at || x.created_at))}`;
       b.type = "button"; b.className = "btn ghost sm"; b.textContent = "Stop";
-      b.onclick = async () => { if (!getKey()) { needKey("Paste your GitHub key first, then tap Stop."); return; }
+      b.onclick = async () => { if (!takePasted()) return; if (!getKey()) { needKey("Paste your GitHub key first, then tap Stop."); return; }
         b.disabled = true; try { await gh(`/runs/${x.id}/cancel`, {method:"POST"}); msg.textContent = "Stopped."; setTimeout(showRunning, 2500); }
         catch (e) { b.disabled = false; msg.textContent = e.message; } };
       li.append(s, b); return li; }));
@@ -104,6 +104,13 @@
     const tag = el("i80-set"); if (tag) tag.remove();
     if (runs.length && !res.hidden) { const t = document.createElement("span"); t.id = "i80-set";
       t.textContent = ` Alarm set: ${runs.map(x => label(x.display_title)).join(", ")}.`; res.append(t); }
+  }
+
+  /* Save a key pasted in the box (any button can be the first one tapped). Returns false if what's there isn't a key. */
+  function takePasted(){
+    const pasted = el("al-key").value.trim(); if (!pasted) return true;
+    if (!/^(github_pat_|ghp_)\w{20,}$/.test(pasted)) { needKey("That doesn't look like a GitHub key. It starts with github_pat_."); return false; }
+    setKey(pasted); el("al-key").value = ""; return true;
   }
 
   function needKey(text){ el("al-setup").hidden = false; msg.textContent = text || ""; el("al-key").focus(); }
@@ -124,8 +131,7 @@
 
   el("al-form").addEventListener("submit", async e => {
     e.preventDefault();
-    const pasted = el("al-key").value.trim();
-    if (pasted) { if (!/^(github_pat_|ghp_)\w{20,}$/.test(pasted)) { needKey("That doesn't look like a GitHub key. It starts with github_pat_."); return; } setKey(pasted); el("al-key").value = ""; }
+    if (!takePasted()) return;
     if (!getKey()) { needKey("Paste your GitHub key to finish setup."); return; }
     const dir = (box.querySelector("input[name=al-dir]:checked") || {}).value || "both";
     const near = lastCheck && lastCheck.ok ? lastCheck.counties.join(", ") : "Placer, Nevada";
@@ -143,12 +149,16 @@
     }
   });
   el("al-test").onclick = async () => {
+    if (!takePasted()) return;
     if (!getKey()) { needKey("Paste your GitHub key first, then tap Send a test alarm."); return; }
     msg.textContent = "Sending a test alarm…";
     try { await gh(`/workflows/${WF}/dispatches`, {method:"POST", body:JSON.stringify({ref:"main",
         inputs:{route:"I-80", direction:"both", near:"", hours:"0.1", test_alarm:true}})});
+      el("al-setup").hidden = true;
       msg.textContent = "Test sent. Every phone subscribed in ntfy should ring within a minute or two."; }
-    catch (err) { msg.textContent = "Couldn't send the test: " + err.message; }
+    catch (err) {
+      if (err.status === 401 || err.status === 403 || err.status === 404) { setKey(""); needKey(err.message + " Make a new key and paste it here."); }
+      else msg.textContent = "Couldn't send the test: " + err.message; }
   };
   el("al-close").onclick = close;
   box.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
