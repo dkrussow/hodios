@@ -102,7 +102,7 @@ async function elevations(pts, onProgress){
         const g = (y, x) => { const v = b.data[(rr+y)*b.w + cc+x]; return v < -1000 || v === undefined ? NaN : v; };
         out[i] = g(0,0)*(1-fc)*(1-fr) + g(0,1)*fc*(1-fr) + g(1,0)*(1-fc)*fr + g(1,1)*fc*fr;
       }
-      done++; onProgress && onProgress(`Reading USGS elevation… ${done} of ${keys.length} map blocks`);
+      done++; try { onProgress && onProgress(`Reading USGS elevation… ${done} of ${keys.length} map blocks`); } catch (e) { n = keys.length; throw e; }
     }
   }));
   return out;
