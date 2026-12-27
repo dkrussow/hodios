@@ -1,0 +1,57 @@
+# Reopen alarm: arm it while a California highway is closed for a storm, and it sounds an alarm on your phone (through
+# the ntfy app) as soon as Caltrans shows the road open again. It checks every minute for up to about 6 hours, then stops.
+# Arm it from the Actions tab: "Reopen alarm" > "Run workflow". The phone's ntfy topic is the NTFY_TOPIC secret.
+# How it decides: tools/reopen_watch.py. A failed or odd Caltrans answer never counts as open.
+name: Reopen alarm
+run-name: "Watch ${{ inputs.route }} ${{ inputs.direction }}${{ inputs.near && format(' near {0}', inputs.near) || '' }}${{ inputs.test_alarm && ' (test alarm)' || '' }}"
+on:
+  workflow_dispatch:
+    inputs:
+      route:
+        description: "Highway, e.g. I-80, US-50, SR-88"
+        required: true
+        default: I-80
+      direction:
+        description: "Direction you'll be driving"
+        type: choice
+        options: [east, west, north, south, both]
+        default: east
+      near:
+        description: "Optional: only count closures that mention one of these places or counties (comma-separated, e.g. Placer, Nevada, Truckee). Blank = any closure on the route"
+        required: false
+        default: ""
+      hours:
+        description: "Stop watching after this many hours (at most 5.8)"
+        required: false
+        default: "5.5"
+      test_alarm:
+        description: "Just send a test alarm to my phone now"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  # arming the same road and direction again replaces the earlier watch
+  group: reopen-${{ inputs.route }}-${{ inputs.direction }}
+  cancel-in-progress: true
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+      - name: Watch Caltrans and alarm on reopen
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          ROUTE: ${{ inputs.route }}
+          DIRECTION: ${{ inputs.direction }}
+          NEAR: ${{ inputs.near }}
+          HOURS: ${{ inputs.hours }}
+          TEST: ${{ inputs.test_alarm }}
+        run: |
+          if [ -z "$NTFY_TOPIC" ]; then echo "::error::Add the NTFY_TOPIC secret first (Settings > Secrets and variables > Actions)"; exit 1; fi
+          h=$(python3 -c "import sys; print(min(max(float(sys.argv[1] or 5.5), 0.1), 5.8))" "$HOURS")
+          if [ "$TEST" = "true" ]; then exec python3 tools/reopen_watch.py "$ROUTE" "$DIRECTION" --test-alarm; fi
+          python3 tools/reopen_watch.py "$ROUTE" "$DIRECTION" --near "$NEAR" --hours "$h"
