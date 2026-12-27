@@ -36,13 +36,17 @@ function drawMap(){
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:17, attribution:"© OpenStreetMap contributors"}).addTo(map);
     // cell coverage toggle: red = no signal, amber = outdoors only (FCC data; see cellNote for which carrier)
     const CellBtn = L.Control.extend({options:{position:"topright"}, onAdd(){
-      const b = L.DomUtil.create("button", "cell-btn"); b.type = "button"; b.textContent = "Cell coverage"; b.setAttribute("aria-pressed", "false");
-      b.title = "Show where there is no cell signal (red) or signal outdoors only (amber). " + cellNote("any carrier");
-      L.DomEvent.disableClickPropagation(b);
-      b.onclick = () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", String(on)); cellLayer(map, on);
-        const n = $("#cellnote"); if (n) { n.hidden = !on; n.textContent = "Cell coverage: red = no signal, amber = signal outdoors only. " + cellNote(); } };
-      cellIndex().then(() => b.title = "Show where there is no cell signal (red) or signal outdoors only (amber). " + cellNote()).catch(() => {});
-      return b; }});
+      const w = L.DomUtil.create("div", "cell-ctl"), b = L.DomUtil.create("button", "cell-btn", w), sel = L.DomUtil.create("select", "cell-sel", w);
+      b.type = "button"; b.textContent = "Cell coverage"; b.setAttribute("aria-pressed", "false");
+      b.title = "Show where there is no cell signal (red) or signal outdoors only (amber).";
+      sel.setAttribute("aria-label", "Whose cell coverage"); sel.innerHTML = `<option value="vz">Verizon</option><option value="any">Any carrier</option>`; sel.value = CELL_SET;
+      L.DomEvent.disableClickPropagation(w);
+      const note = () => { const n = $("#cellnote"); if (!n) return; n.hidden = b.getAttribute("aria-pressed") !== "true";
+        cellIndex().then(() => n.textContent = "Cell coverage: red = no signal, amber = signal outdoors only. " + cellNote()).catch(() => {}); };
+      b.onclick = () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", String(on)); cellLayer(map, on); note(); };
+      sel.onchange = () => { if (!cellUse(sel.value, map)) return; note();
+        (S.opts || []).forEach(o => { o.route.cov = null; o.route.covP = null; o.models = {}; }); if (S.route) replan(S.sim ? S.sim.t0 : null); };
+      return w; }});
     new CellBtn().addTo(map); }
   mapLines.forEach(l => l.remove()); mapMarks.forEach(l => l.remove()); mapLines = []; mapMarks = [];
   const {route, m, sim} = S;
