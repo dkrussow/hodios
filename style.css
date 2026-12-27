@@ -170,3 +170,6 @@ canvas#profile{touch-action:pan-y}
 .driver .d-wake{display:flex;gap:10px;align-items:center;font-size:1.1rem;color:#c4d0ca;flex-wrap:wrap}
 .driver .d-wake input{width:26px;height:26px}
 .driver .d-wake span{font-size:.95rem;color:#ffb36b}
+/* Start from my current location, under the From box */
+.from-cell{display:grid;gap:6px;align-content:start}
+.from-cell .btn{justify-self:start;text-transform:none;letter-spacing:.02em}
