@@ -5,7 +5,7 @@
 const TRIP_MAX = 5;
 const tripList = () => store.get("trips", []);
 /* The route as stored: everything the page needs, without the pending-fetch promises. */
-function packRoute(r){ const o = {}; for (const k in r) if (!/^(svcP|advP|covP)$/.test(k)) o[k] = r[k]; return o; }
+function packRoute(r){ const o = {}; for (const k in r) if (!/^(svcP|advP|covP|hazP)$/.test(k)) o[k] = r[k]; return o; }
 
 async function saveTrip(){
   const {route, wx, sim} = S, o = S.opts[S.sel];
@@ -67,10 +67,11 @@ async function recheck(){
   const btn = $("#recheck"), rec = S.saved.rec, route = S.route, t0 = S.sim.t0;
   btn.disabled = true; btn.textContent = "Checking…";
   try {
-    const oldM = buildModel({...route, adv:rec.route.adv}, rec.wx, vehNow()), oldSim = simulate(oldM, t0);
+    const oldM = buildModel({...route, adv:rec.route.adv, haz:rec.route.haz}, rec.wx, vehNow()), oldSim = simulate(oldM, t0);
     GRID_CACHE.clear && GRID_CACHE.clear();
     const wx = await fetchWeather(route, m => status(m));
     try { route.adv = await fetchAdvisories(route); } catch (e) {}
+    try { if (typeof fetchHazards === "function") route.haz = await fetchHazards(route, wx); } catch (e) {}
     const newM = buildModel(route, wx, vehNow()), newSim = simulate(newM, t0);
     const items = diffPlans(oldM, oldSim, newM, newSim, rec.wx.fetchedAt);
     S.wx = wx; S.opts[S.sel].wx = wx; S.opts[S.sel].models = {}; S.now = Date.now();
