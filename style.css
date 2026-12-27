@@ -134,3 +134,8 @@ canvas#profile{touch-action:pan-y}
 .cell-btn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .cell-ov{image-rendering:pixelated}
 #cellnote{margin:6px 0 0;font-size:13px}
+.fb-card label{display:block;margin:12px 0 4px;font-weight:600;font-size:.9rem}
+.fb-card label.chk{font-weight:400;display:flex;gap:8px;align-items:center}
+.fb-card textarea,.fb-card input:not([type=checkbox]){width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px}
+.fb-card #fb-msg{margin-top:10px;min-height:1.2em}
+.fb-card label.chk input{width:auto;flex:none;margin:0}
