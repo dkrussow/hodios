@@ -120,19 +120,27 @@ function conditions(m, bin, t){
 
 /* Drive the route from departure t0, mile by mile, slowing for weather. */
 function simulate(m, t0){
-  let t = t0, score = 0, nodata = false, nightMi = 0;
+  let t = t0, score = 0, nodata = false, nightMi = 0; const parts = {weather:0, support:0, grade:0};
   const out = m.bins.map(bin => {
     const c = conditions(m, bin, t);
     const r = {t, ...c};
     if (c.nodata) nodata = true;
-    else { const mi = bin.to - bin.from; score += mi*[0, 1, 3, 12][c.cl]; if (c.night) nightMi += mi; }
+    else {
+      const mi = bin.to - bin.from, W = [0, 1, 3, 12], wcl = c.cl;
+      // support (gas, chargers, help) for the trip's preset, stricter when the weather is bad or it is dark
+      if (bin.sv && m.sup) { const s = supportAt(m.sup, bin.sv, c.cl >= 2 ? "weather" : c.night ? "dark" : null); r.sl = s.lv;
+        if (s.scored > r.cl) { r.cl = s.scored; r.why = [...s.why.map(w => "Support: " + w), ...r.why]; } }
+      parts.weather += mi*W[wcl]; parts.support += mi*(W[r.cl] - W[wcl]); parts.grade += mi*W[Math.max(0, bin.gl - 1)]*.5;
+      score += mi*W[r.cl]; if (c.night) nightMi += mi;
+    }
     t += 1000 * bin.sec / c.slow;
     return r;
   });
   const hours = (t - t0)/H3;
-  score += hours*0.6 + nightMi*0.01;   // night is advisory only, never a reason to wait
+  score += hours*0.6 + nightMi*0.01 + parts.grade;   // night alone is advisory only, never a reason to wait; grade is the same at every hour
+  parts.time = hours*0.6 + nightMi*0.01;
   const worst = Math.max(...out.map(r => r.cl));
-  return {t0, arrive:t, hours, bins:out, score: nodata ? Infinity : score, worst, nodata, nightMi};
+  return {t0, arrive:t, hours, bins:out, score: nodata ? Infinity : score, worst, nodata, nightMi, parts};
 }
 
 /* Every hour from the next whole hour to the last departure the forecast covers. */
