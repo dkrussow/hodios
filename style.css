@@ -110,3 +110,18 @@ canvas#profile{touch-action:pan-y}
 .vehrow label:first-child{min-width:min(100%,300px)}
 .vehrow .check{align-self:center}
 .btn:focus-visible,.seg button:focus-visible,.opt-card:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+
+/* ---------- intro walkthrough ---------- */
+.tour{position:fixed;inset:0;z-index:25;display:grid;place-items:center;padding:16px;background:rgba(10,30,25,.55);backdrop-filter:blur(2px)}
+.tour-card{width:min(520px,100%);max-height:92vh;overflow:auto;background:var(--panel);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.3);display:grid;border-top:4px solid var(--bronze)}
+.tour-art{height:150px;background:linear-gradient(160deg,#1f6f5c,var(--deep));display:grid;place-items:center;border-radius:12px 12px 0 0}
+.tour-art svg{width:100%;height:100%}
+.tour-body{padding:18px 20px 6px}
+.tour-body h2{font:400 1.6rem/1.15 "Marcellus",Georgia,serif;letter-spacing:.02em;margin:2px 0 8px}
+.tour-body p{margin:0;line-height:1.5} .tour-step{color:var(--muted);font-size:.85rem}
+.tour-dots{display:flex;gap:6px;justify-content:center;padding:10px 0 4px}
+.tour-dots i{width:8px;height:8px;border-radius:50%;background:var(--line)} .tour-dots i.on{background:var(--bronze);width:20px;border-radius:4px}
+.tour-nav{display:flex;justify-content:space-between;align-items:center;padding:8px 16px 16px}
+.btn.sm{padding:8px 14px;font-size:.95rem}
+.linkbtn{background:none;border:0;padding:0;color:var(--gold);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+@media (prefers-reduced-motion:no-preference){.tour-card{animation:tourIn .25s ease-out}@keyframes tourIn{from{transform:translateY(8px);opacity:0}}}

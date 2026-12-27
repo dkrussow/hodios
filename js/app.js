@@ -163,10 +163,11 @@ $("#barmode").addEventListener("click", e => { const b = e.target.closest("butto
 $("#now").addEventListener("click", () => pick(S.cand[0]));
 $("#reselect").addEventListener("click", async () => {
   if (!S.ctx) { $("#plan-form").scrollIntoView({behavior:"smooth"}); return; }
-  $("#reselect").disabled = true; S.ctx.vk = vehKey();
+  $("#reselect").disabled = true; S.ctx.vk = vehKey(); S.ctx.veh = vehNow();
   try { const o = await findClear(S.opts, S.ctx, S.sim.t0, m => status(m));
-    status(o ? "" : "Every route already shown is free of red at this departure.");
-    if (o) { S.fitted = false; selectOption(S.opts.indexOf(o)); }
+    const k = o ? S.opts.indexOf(o) : -1;
+    status(!o ? "No route without warnings found at this departure. Try another departure time." : k === S.sel ? "This route already has no warnings at this departure." : `Route ${k+1} has no warnings at this departure; showing it now.`);
+    if (o && k !== S.sel) { S.fitted = false; selectOption(k); }
   } catch (e) { status(e.message || String(e), true); }
   finally { $("#reselect").disabled = false; }
 });
@@ -358,7 +359,7 @@ async function planLeg(from, to, vias, dep){
   $("#go").disabled = true;
   try {
     S.now = Date.now();
-    S.ctx = {from, to, vias, costing:VEH[vehKey()].costing, vk:vehKey()};
+    S.ctx = {from, to, vias, costing:VEH[vehKey()].costing, vk:vehKey(), veh:vehNow()};
     const t0 = dep || (Q.get("dep") ? +Q.get("dep") : Math.ceil(S.now/H3)*H3), tA = performance.now();
     S.ctx.onAdd = opts => {          // show route 1 as soon as it's ready; later routes appear as cards when found
       S.opts = opts;

@@ -11,7 +11,7 @@ function levelOf(layer, bin, r){
   if (layer === "grade") return bin.gl;
   if (layer === "support") return r && r.sl != null ? r.sl : bin.sl ?? -1;
   if (!r || r.nodata) return -1;
-  return layer === "weather" ? r.wl : layer === "wind" ? r.wd : r.cl;
+  return layer === "weather" ? r.wl : layer === "wind" ? r.wd : Math.max(r.cl, bin.gl);   // All risks includes grade
 }
 const colOf = lv => lv < 0 ? NODATA : LV_COL[lv];
 function mixHex(a, b, f){ const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i+2), 16)), x = p(a), y = p(b);
