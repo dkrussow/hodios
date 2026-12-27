@@ -1,64 +1,74 @@
-/* Night look ("God of the road"): dark green night sky, glowing contour lines, gold stars, brown earth.
-   Loaded after base.css and style.css; it only restyles, so the layout and scripts stay the same. */
-:root,:root[data-theme="dark"],:root[data-theme="light"]{
-  --bg:#0a1411; --panel:#11231d; --fg:#e2eee8; --muted:#94bba9; --line:#264a3d;
-  --accent:#3fbf87; --accent-fg:#06110d; --glow:rgba(63,191,135,.35);
-  --gold:#e9c46a; --bronze:#e9c46a; --deep:#0a1411; --earth:#3a2716;
-  --ok:#5cc27a; --warn:#e9b44c; --bad:#ef6b5b; --warn-bg:#3a2f15; --bad-bg:#3d1d19;
-  --terrain:rgba(126,224,176,.10); --night:rgba(120,150,220,.10);
+/* "God of the road" look. Loaded after base.css and style.css; it only restyles.
+   Two themes, picked with the Light/Dark button and kept per device: html[data-theme="dark"] (default) or "light".
+   Dark uses near-black neutrals, the same family as driver mode. Light is the earlier light page.
+   The home band stays a night sky in both. */
+:root{
   --wordmark:"Unbounded","Arial Black",sans-serif;
   --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --gold:#e9c46a; --glow:rgba(79,179,154,.35);
+}
+:root[data-theme="light"]{--bronze:#a8823e;--gold-ink:#8a6a2a;--deep:#123f35}
+:root[data-theme="dark"]{
+  --bg:#0f1412; --panel:#1a211e; --fg:#eef3f0; --muted:#a3b2ab; --line:#2c3732;
+  --accent:#4fb39a; --accent-fg:#0b100e; --bronze:#e9c46a; --deep:#0f1412; --gold-ink:#e9c46a;
+  --ok:#5cb860; --warn:#e0a63a; --bad:#ef6b5b; --warn-bg:#3a2f15; --bad-bg:#3d1d19;
+  --terrain:rgba(200,215,208,.10); --night:rgba(120,150,220,.10);
   color-scheme:dark;
 }
-body{background:radial-gradient(90% 420px at 70% 0%,#17352b 0%,transparent 100%) no-repeat,var(--bg)}
 h2{font:700 1.15rem/1.2 var(--wordmark);letter-spacing:0}
 .verdict h2{font-size:1.35rem}
 
-/* home band */
-.hero{position:relative;background:radial-gradient(120% 140% at 80% 0%,#17352b 0%,#0a1411 70%);border:1px solid var(--line);color:var(--fg)}
+/* home band: night sky, gold stars, glowing contour lines, brown earth */
+.hero{position:relative;background:radial-gradient(120% 140% at 80% 0%,#1e2a25 0%,#0f1412 70%);border:1px solid #2c3732;color:#eef3f0}
 .hero::after{content:none}
 .hero-sky{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .hero-in{position:relative;align-items:flex-start;padding:28px 24px 84px}
 .hero-in img{border-radius:12px;box-shadow:0 0 0 1px rgba(233,196,106,.45),0 0 22px var(--glow)}
-.eyebrow{margin:0 0 6px;font:500 .75rem var(--mono);letter-spacing:.3em;text-transform:uppercase;color:var(--gold)}
-.wordmark{font:800 3.2rem/1 var(--wordmark);letter-spacing:-.01em;text-transform:lowercase;color:#eafff4;text-shadow:0 0 24px rgba(63,191,135,.55)}
-.tagline{margin-top:10px;max-width:46ch;color:#b9d3c6;font-size:1.02rem;line-height:1.5}
-@media (max-width:560px){.wordmark{font-size:2.3rem}.hero-in{padding:18px 16px 78px}.hero-sky .stars-big{display:none}.eyebrow{font-size:.68rem;letter-spacing:.22em}}
+.eyebrow{margin:0 0 6px;font:500 .75rem var(--mono);letter-spacing:.3em;text-transform:uppercase;color:#e9c46a}
+.wordmark{font:800 3.2rem/1 var(--wordmark);letter-spacing:-.01em;text-transform:lowercase;color:#f4fbf7;text-shadow:0 0 24px rgba(79,179,154,.5)}
+.tagline{margin-top:10px;max-width:46ch;color:#c4d0ca;font-size:1.02rem;line-height:1.5}
+.hero .linkbtn{color:#e9c46a}
+.hero-tools{position:absolute;z-index:1;top:16px;right:16px;display:flex;gap:8px;align-items:center}
+.hero .btn.sm{min-height:40px;padding:8px 14px;font-size:.92rem}
+.hero .btn.ghost{color:#eef3f0;border-color:#4a5a53;background:rgba(15,20,18,.55)}
+.hero .btn.fb-btn{background:#e9c46a;color:#1a1408;box-shadow:0 0 16px rgba(233,196,106,.35)}
+@media (max-width:560px){.wordmark{font-size:2.3rem}.hero-in{padding:10px 16px 78px}.eyebrow{font-size:.68rem;letter-spacing:.22em}
+  .hero-sky .stars-big{display:none}.hero-tools{position:relative;top:auto;right:auto;justify-content:flex-end;padding:12px 12px 0}}
 @media (prefers-reduced-motion:no-preference){.hero-sky .tw{animation:twinkle 3s ease-in-out infinite}.hero-sky .tw:nth-child(2n){animation-delay:1.2s}}
 @keyframes twinkle{50%{opacity:.25}}
 
-/* panels, fields, buttons */
-.panel{background:var(--panel);border-color:var(--line);border-radius:16px}
-.panel.plan{border-top:1px solid var(--line);box-shadow:0 0 40px rgba(63,191,135,.10)}
-input,select,textarea{background:#0b1a15;border-color:var(--line);color:var(--fg)}
+/* both themes: pill buttons, green-to-gold primary, glowing progress bar */
+.panel{border-radius:16px}
 .btn{border-radius:99px}
-.btn:not(.ghost){background:linear-gradient(90deg,#3fbf87,#e9c46a);color:var(--accent-fg);box-shadow:0 0 18px var(--glow)}
-.btn.ghost{color:#7ee0b0;border-color:var(--line)}
-.btn.ghost:hover{border-color:var(--accent)}
-.seg{border-color:var(--line);border-radius:99px}
-.seg button{background:transparent}
-.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
-a{color:#7ee0b0}
-.linkbtn{color:var(--gold)}
-
-/* progress bar: green to gold to amber as it fills, with a soft glow */
-.prog-bar{height:6px;background:#1b3a30;overflow:visible}
-.prog-bar i{background:linear-gradient(90deg,#3fbf87,#9ad37a 35%,#e9c46a 70%,#c9772f);box-shadow:0 0 12px rgba(233,196,106,.8)}
-.prog span{color:var(--gold)}
-
-/* pieces that had light colors written in */
-.calcbar{background:#1d2a17;border-color:#6d5a26;color:var(--fg)}
-.depart{box-shadow:0 -6px 24px rgba(0,0,0,.45)}
-.ptip{box-shadow:0 6px 24px rgba(0,0,0,.5)}
-.opt-card{background:var(--panel)}
-.tour{background:rgba(3,10,8,.7)}
-.tour-card{border-top:1px solid var(--line);box-shadow:0 0 50px rgba(63,191,135,.15),0 18px 50px rgba(0,0,0,.5)}
-.tour-art{background:radial-gradient(120% 140% at 80% 0%,#17352b 0%,#0a1411 75%)}
+.btn:not(.ghost){background:linear-gradient(90deg,#3fbf87,#e9c46a);color:#0b100e}
+.seg{border-radius:99px}
+.prog-bar{height:6px;overflow:visible}
+.prog-bar i{background:linear-gradient(90deg,#3fbf87,#9ad37a 35%,#e9c46a 70%,#c9772f);box-shadow:0 0 10px rgba(233,196,106,.7)}
+.linkbtn{color:var(--gold-ink)}
+.tour-art{background:radial-gradient(120% 140% at 80% 0%,#1e2a25 0%,#0f1412 75%)}
 .tour-body h2{font:700 1.35rem/1.2 var(--wordmark)}
-.tour-dots i.on{background:var(--gold)}
-.gate{background:rgba(6,14,11,.94)}
+.tour-dots i.on{background:var(--bronze)}
+
+/* dark only */
+[data-theme="dark"] body{background:radial-gradient(90% 420px at 70% 0%,#1a221e 0%,transparent 100%) no-repeat,var(--bg)}
+[data-theme="dark"] .panel{border-color:var(--line)}
+[data-theme="dark"] .panel.plan{border-top:1px solid var(--line)}
+[data-theme="dark"] input,[data-theme="dark"] select,[data-theme="dark"] textarea{background:#121815;border-color:var(--line);color:var(--fg)}
+[data-theme="dark"] .btn:not(.ghost){box-shadow:0 0 18px var(--glow)}
+[data-theme="dark"] .btn.ghost{color:#8fd9c2;border-color:#3a4842}
+[data-theme="dark"] .btn.ghost:hover{border-color:var(--accent)}
+[data-theme="dark"] .seg{border-color:var(--line)}
+[data-theme="dark"] .seg button{background:transparent}
+[data-theme="dark"] a{color:#8fd9c2}
+[data-theme="dark"] .prog-bar{background:#26302c}
+[data-theme="dark"] .prog span{color:var(--gold)}
+[data-theme="dark"] .calcbar{background:#262414;border-color:#6d5a26;color:var(--fg)}
+[data-theme="dark"] .depart{box-shadow:0 -6px 24px rgba(0,0,0,.5)}
+[data-theme="dark"] .ptip{box-shadow:0 6px 24px rgba(0,0,0,.5)}
+[data-theme="dark"] .tour{background:rgba(4,6,5,.72)}
+[data-theme="dark"] .tour-card{border-top:1px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.55)}
+[data-theme="dark"] .gate{background:rgba(8,10,9,.94)}
+[data-theme="dark"] .leaflet-tile-pane{filter:brightness(.82) saturate(.85)}
+[data-theme="dark"] .leaflet-container{background:#141a17}
 @media (max-width:560px){.depart .btn{border-radius:14px}}
-/* the street map stays readable, a little dimmed so it sits in the night page */
-.leaflet-tile-pane{filter:brightness(.82) saturate(.85)}
-.leaflet-container{background:#0d1a16}
