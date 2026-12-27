@@ -133,11 +133,21 @@ function renderAll(){
   const sb = shortBriefing(m, sim);
   $("#verdict").className = "panel verdict l" + sb.lv;
   const gaps = m.gaps || [];
-  $("#v-title").textContent = sb.lv < 0 ? (gaps.length ? "Forecast data missing" : "Beyond the forecast") : sb.lv >= 3 ? "Don't go at this time" : sb.lv === 2 ? "Go with caution" : gaps.length ? "Looks OK, but some data is missing" : "Good to go";
+  $("#v-title").textContent = sb.lv < 0 ? (gaps.length ? "Forecast data missing" : "Beyond the forecast") : sb.lv >= 3 ? (sb.fixed ? "Long gaps on this route" : "Don't go at this time") : sb.lv === 2 ? "Go with caution" : gaps.length ? "Looks OK, but some data is missing" : "Good to go";
   $("#v-pill").className = "lv l" + sb.lv; $("#v-pill").textContent = sb.lv < 0 ? "No data" : LEVEL[sb.lv];
   $("#v-lines").replaceChildren(...sb.lines.map(t => Object.assign(document.createElement("li"), {textContent:t})),
     ...gaps.map(t => Object.assign(document.createElement("li"), {className:"gap", textContent:"Not checked: " + t})));
   $("#v-sugg").replaceChildren(...suggestions(m, sim, S.best).map(t => Object.assign(document.createElement("li"), {textContent:t})));
+  // a long day (over 10 h of driving with no stops): offer to plan it as two days, each with its own weather
+  if (sim.hours > 10 && !S.trip && S.lastPts && !Q.get("fixture")) {
+    const half = sim.bins.find(r => r.t - sim.t0 >= (sim.arrive - sim.t0)/2), hb = half ? m.bins[sim.bins.indexOf(half)] : null;
+    const li = document.createElement("li"); li.textContent = `About ${fmtDur(sim.hours)} of driving with no stops, more with breaks${hb && hb.wp.place ? `; halfway is near ${hb.wp.place}` : ""}. `;
+    const btn = Object.assign(document.createElement("button"), {type:"button", className:"btn ghost", textContent:"Plan as 2 days"});
+    btn.onclick = async () => { if ($("#go").disabled) return; const {from, to, vias} = S.lastPts;
+      try { status("Splitting the trip into days…"); S.trip = {...(await tripSections(from, to, vias, 2)), k:0}; planSection(0); }
+      catch (e) { S.trip = null; status(planError(e), true); } };
+    li.append(btn); $("#v-sugg").append(li);
+  }
   $("#dep-t").textContent = fmtT(sim.t0); $("#arr-t").textContent = fmtT(sim.arrive);
   $("#brief").replaceChildren(...fullBriefing(m, sim).map(b => {
     const d = document.createElement("div"); d.className = "blk l" + b.lv;
@@ -218,7 +228,11 @@ $("#best").addEventListener("click", () => {
 function shareURL(){
   const u = new URL(location.href.split("?")[0]);
   u.searchParams.set("from", $("#from").value || `${S.route.from.lat.toFixed(4)},${S.route.from.lon.toFixed(4)}`);
-  u.searchParams.set("to", $("#to").value); if ($("#vias").value) u.searchParams.set("via", $("#vias").value);
+  u.searchParams.set("to", $("#to").value);
+  // route 2 or 3: pin it with points along its roads, so the person opening the link gets the same road, not route 1
+  let via = $("#vias").value;
+  if (!via && S.sel > 0 && S.route) { const P = S.route.P; via = [.25, .5, .75].map(f => P[Math.floor(f*(P.length-1))]).map(p => `${p[0].toFixed(4)},${p[1].toFixed(4)}`).join("; "); }
+  if (via) u.searchParams.set("via", via);
   u.searchParams.set("veh", vehKey()); u.searchParams.set("grades", $("#grades").checked ? 1 : 0); u.searchParams.set("preset", $("#preset").value); u.searchParams.set("dep", S.sim.t0);
   return u.toString();
 }
@@ -363,13 +377,13 @@ async function geoOrHere(q){ return q.trim() ? geocode(q) : myLocation(); }
    apart on a whole-trip route from OSRM, and each section is planned on its own. The next section leaves 8 AM the
    morning after the previous one arrives, unless the driver picks another departure. */
 const SECTION_MI = 500, ONE_PLAN_KM = 1300;
-async function tripSections(from, to, vias){
+async function tripSections(from, to, vias, days){
   const pts = [from, ...vias, to], u = "https://router.project-osrm.org/route/v1/driving/" + pts.map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(";") + "?overview=full&geometries=geojson";
   const j = await (await fetchRetry(u, {}, 3)).json();
   if (!j.routes || !j.routes.length) throw new Error("No road route found for this trip.");
   const g = j.routes[0].geometry.coordinates.map(([lo, la]) => [la, lo]), cum = [0];
   for (let i = 1; i < g.length; i++) cum.push(cum[i-1] + hav(g[i-1], g[i]));
-  const total = cum[cum.length-1]/M_PER_MI, n = Math.ceil(total/SECTION_MI), cuts = [from];
+  const total = cum[cum.length-1]/M_PER_MI, n = days || Math.ceil(total/SECTION_MI), cuts = [from];
   for (let k = 1; k < n; k++) { const x = k*total/n*M_PER_MI; let i = cum.findIndex(c => c >= x); const [lat, lon] = g[i];
     let name = `Mile ${Math.round(x/M_PER_MI)}`;
     try { const r = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&lat=${lat}&lon=${lon}`)).json(), ad = r.address || {};
@@ -457,6 +471,7 @@ async function plan(){
     const from = await geoOrHere($("#from").value), to = await geocode($("#to").value);
     const vias = []; for (const v of $("#vias").value.split(";").map(s => s.trim()).filter(Boolean).slice(0, 3)) vias.push(await geocode(v));
     store.set("last", {from:$("#from").value, to:$("#to").value, vias:$("#vias").value});
+    S.lastPts = {from, to, vias};
     from.name = from.name || $("#from").value || "Start"; to.name = to.name || $("#to").value;
     const pts = [from, ...vias, to]; let km = 0; for (let i = 1; i < pts.length; i++) km += hav([pts[i-1].lat, pts[i-1].lon], [pts[i].lat, pts[i].lon])/1000;
     if (km > ONE_PLAN_KM*0.75) {

@@ -25,7 +25,10 @@ jobs:
         run: |
           curl -sf --retry 3 --max-time 60 -H "Accept: application/json" -H "Ocp-Apim-Subscription-Key: $ODOT_KEY" \
             https://api.odot.state.or.us/tripcheck/Incidents -o /tmp/inc.json
-          mkdir -p /tmp/out && python3 tools/oregon.py /tmp/inc.json /tmp/out/oregon.json
+          # chain requirements at passes come from the road-weather reports; the job still runs if this fetch fails
+          curl -sf --retry 3 --max-time 60 -H "Accept: application/json" -H "Ocp-Apim-Subscription-Key: $ODOT_KEY" \
+            https://api.odot.state.or.us/tripcheck/Rw/Reports -o /tmp/rw.json || echo '{}' > /tmp/rw.json
+          mkdir -p /tmp/out && python3 tools/oregon.py /tmp/inc.json /tmp/out/oregon.json /tmp/rw.json
           # camera list changes rarely; keep the last good copy if this fetch fails
           if curl -sf --retry 3 --max-time 60 -H "Accept: application/json" -H "Ocp-Apim-Subscription-Key: $ODOT_KEY" \
             https://api.odot.state.or.us/tripcheck/Cctv/Inventory -o /tmp/cams.json; then

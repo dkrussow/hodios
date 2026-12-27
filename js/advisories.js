@@ -143,9 +143,10 @@ function advisoryAt(veh, bin, t){
     }
     // chain notices from Oregon / Washington incident feeds: Dave's rule, any chain requirement with a trailer = Warning
     if (a.type === "closure" && a.kind !== "Full" && t >= a.start && t <= a.end && /chains?\b|traction tires|traction devices/i.test(a.text || "")) {
-      const all = /all vehicles|chains required|vehicles towing/i.test(a.text);
-      lv = Math.max(lv, veh.trailer || (veh.chains && all) ? 3 : 2);
-      if (veh.trailer) why.push(`${a.src || "Road report"}: chain requirement (trailer: don't go)`);
+      const carry = /^carry chains|carry chains or traction/i.test(a.text), all = /all vehicles|chains required|vehicles towing/i.test(a.text);
+      if (carry) lv = Math.max(lv, veh.trailer || veh.chains ? 2 : 1);   // ODOT "carry chains": not yet required
+      else { lv = Math.max(lv, veh.trailer || (veh.chains && all) ? 3 : 2);
+        if (veh.trailer) why.push(`${a.src || "Road report"}: chain requirement (trailer: don't go)`); }
     }
     if (a.type === "chains" && t <= a.fetchedAt + CC_HOURS*H3) {
       const strict = veh.trailer || veh.chains, rep = `(Caltrans, reported ${fmtT(a.fetchedAt, false)})`;
