@@ -28,3 +28,32 @@ Do not operate Hodios while driving.
 - Zoom: drag across the profile, use Zoom + / Zoom −, or "Zoom to this stretch". Zoomed in on Grade, colors follow each half-mile grade.
 - Departure window bars: height = driving hours with no stops, color = worst stretch.
 - Installs as an app (manifest + icon in icons/).
+
+## Reopen alarm (closed highway in a storm)
+A GitHub job that watches one California highway and direction while it's closed and sounds an alarm on your phone
+(the free **ntfy** app) once Caltrans shows it open again. It checks every minute for up to about 6 hours.
+
+**How it decides:** it reads Caltrans' chain control feed (a station showing `RC` = closed to traffic) and the highway
+conditions page at roads.dot.ca.gov ("Is closed ..." lines). The road counts as reopened only when both answered, neither
+shows a closure in your direction, and that holds on two checks a minute apart. A failed or odd Caltrans answer never
+counts as open; after 10 minutes without an answer you get a quiet "can't reach Caltrans" note. The alarm lists chain
+controls, truck screening and trailer turn-arounds (TTA) still in force. Code: `tools/reopen_watch.py`,
+`.github/workflows/reopen-alarm.yml`.
+
+**One-time setup (Android):**
+1. Install **ntfy** from Google Play, tap +, and subscribe to a topic name only you know (a long random name, since
+   anyone who knows it can read and post to it).
+2. In GitHub: repository Settings > Secrets and variables > Actions > New repository secret, name `NTFY_TOPIC`, value
+   the same topic name.
+3. Make it loud: in ntfy Settings turn on keep alerting for highest priority (wording varies by version), and in the
+   notification channel for **Max priority** allow sound, choose an alarm-like sound and turn on **Override Do Not
+   Disturb**. Keep the ring volume up. Android battery settings: set ntfy to Unrestricted.
+4. Arm it once with **Just send a test alarm** ticked to hear it.
+
+**Arming it:** Actions tab > Reopen alarm > Run workflow (works in a phone browser). Pick the highway, your direction,
+optionally places or counties to limit it to (e.g. `Placer, Nevada, Truckee`, so a closure elsewhere on the same highway
+doesn't hold back the alarm), and Run. You get an "is watching" message right away. Arming the same highway and direction
+again replaces the earlier watch; Cancel run stops it.
+
+The alarm is a convenience, not a clearance: check QuickMap, 511 or 1-800-427-7623 and the posted signs before you go.
+GitHub can start a job a few minutes late; once running it checks every 60 seconds.
