@@ -3,7 +3,7 @@
 const fmtT = (t, day = true) => new Date(t).toLocaleString("en-US",
   day ? {weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit", timeZoneName:"short"}
       : {hour:"numeric", minute:"2-digit"});
-const fmtDur = h => `${Math.floor(h)} h ${String(Math.round((h % 1)*60)).padStart(2,"0")} min`;
+const fmtDur = h => { const m = Math.round(h*60); return `${Math.floor(m/60)} h ${String(m % 60).padStart(2,"0")} min`; };
 const uniq = a => [...new Set(a)];
 /* Merge "Gusts N mph ..." reasons into one line with the highest gust. */
 function tidy(why){
@@ -27,7 +27,8 @@ function stretches(m, sim, minLevel, key = "cl"){
       cur.why.push(...r.why); if (b.wp.place) cur.places.push(b.wp.place);
     }
   });
-  for (const s of out) { s.why = tidy(s.why); s.places = uniq(s.places); }
+  const pri = w => /closed|held|turned around|never with/i.test(w) ? 0 : 1;   // closures first: the short briefing shows only 3 reasons
+  for (const s of out) { s.why = tidy(s.why).sort((a, b) => pri(a) - pri(b)); s.places = uniq(s.places); }
   return out;
 }
 
@@ -36,11 +37,19 @@ function shortBriefing(m, sim){
   const lv = sim.worst;
   lines.push(`Leave ${fmtT(sim.t0)}. Arrive about ${fmtT(sim.arrive)} (${fmtDur(sim.hours)} driving, no stops).`);
   if (sim.nodata) { lines.push("Part of this trip is beyond the 7-day forecast."); return {lv:-1, lines}; }
-  const bad = stretches(m, sim, Math.max(2, lv));
-  if (lv <= 1) lines.push("No snow, ice or strong wind expected along the route" + (lv === 1 ? "; only minor weather (light gusts or rain)." : "."));
+  const wlv = Math.max(...sim.bins.map(r => r.cl));   // weather, wind and support only; grade is listed on its own below
+  const bad = stretches(m, sim, Math.max(2, wlv));
+  if (wlv <= 1) lines.push("No snow, ice or strong wind expected along the route" + (lv === 1 ? "; only minor weather (light gusts or rain)." : "."));
   for (const s of bad.slice(0, 3))
     lines.push(`${LEVEL[s.lv]}: ${s.why.slice(0, 3).join(", ")}, near ${s.places[0] || "mile " + s.from.toFixed(0)}` +
                ` (miles ${s.from.toFixed(0)}–${s.to.toFixed(0)}, ${fmtT(s.t0, false)}–${fmtT(s.t1, false)}).`);
+  // steep grades that set the verdict get their own reason line (towing rule)
+  const runs = []; let cur = null;
+  m.bins.forEach(bn => { if (bn.gl >= 2) { if (!cur || bn.from > cur.to + 1) runs.push(cur = {from:bn.from, to:bn.to, gl:bn.gl, g:0, place:bn.wp.place, never:bn.never});
+    cur.to = bn.to; cur.gl = Math.max(cur.gl, bn.gl); cur.g = Math.max(cur.g, Math.abs(bn.grade)); cur.never = cur.never || bn.never; } });
+  runs.sort((x, y) => y.gl - x.gl || y.g - x.g);
+  for (const r of runs.slice(0, 2)) if (r.gl >= Math.max(2, lv > wlv ? lv : 3))
+    lines.push(`${LEVEL[r.gl]}: ${r.never ? r.never + " (never with a trailer)" : `${r.g.toFixed(0)}% grade${m.veh.trailer ? " (towing)" : ""}`}, near ${r.place || "mile " + r.from.toFixed(0)} (miles ${r.from.toFixed(0)}–${r.to.toFixed(0)}).`);
   if (sim.nightMi > 1) lines.push(`About ${sim.nightMi.toFixed(0)} miles after dark (advisory).`);
   return {lv, lines};
 }

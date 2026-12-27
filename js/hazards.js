@@ -22,7 +22,7 @@ async function fetchFires(route){
     spatialRel:"esriSpatialRelIntersects", outFields:"poly_IncidentName,poly_GISAcres,attr_PercentContained,attr_ModifiedOnDateTime_dt",
     maxAllowableOffset:"0.002", f:"geojson"});
   const j = await (await fetch(NIFC + "?" + q)).json();
-  return (j.features || []).filter(f => f.geometry).map(f => ({name:f.properties.poly_IncidentName || "Fire", acres:f.properties.poly_GISAcres,
+  return (j.features || []).filter(f => f.geometry).map(f => ({name:noTags(f.properties.poly_IncidentName || "Fire"), acres:f.properties.poly_GISAcres,
     contained:f.properties.attr_PercentContained, polys:f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates}));
 }
 async function fetchAQ(route, wx){
@@ -44,9 +44,9 @@ async function fetchWAPasses(route){
   const inWA = route.P.some((p, i) => i % 40 === 0 && p[0] > 45.5 && p[1] < -116.9);
   if (!inWA || typeof document === "undefined") return [];
   const j = await jsonp(`${WSDOT_PASS}?AccessCode=${WSDOT_CODE}`);
-  return (j || []).map(p => ({name:p.MountainPassName.replace(/\s+/g, " "), p:[p.Latitude, p.Longitude], cond:(p.RoadCondition || "").trim(),
+  return (j || []).map(p => ({name:noTags(p.MountainPassName.replace(/\s+/g, " ")), p:[p.Latitude, p.Longitude], cond:noTags((p.RoadCondition || "").trim()),
     updated:+((p.DateUpdated || "").match(/\d{10,}/) || [Date.now()])[0],
-    rs:[p.RestrictionOne, p.RestrictionTwo].filter(r => r && r.RestrictionText).map(r => ({dir:r.TravelDirection, text:r.RestrictionText}))}));
+    rs:[p.RestrictionOne, p.RestrictionTwo].filter(r => r && r.RestrictionText).map(r => ({dir:r.TravelDirection, text:noTags(r.RestrictionText)}))}));
 }
 /* All three, each allowed to fail on its own (a missing feed just shows nothing). */
 async function fetchHazards(route, wx){

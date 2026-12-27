@@ -60,6 +60,7 @@ h2{font:700 1.15rem/1.2 var(--wordmark);letter-spacing:0}
 [data-theme="dark"] .btn.ghost:hover{border-color:var(--accent)}
 [data-theme="dark"] .seg{border-color:var(--line)}
 [data-theme="dark"] .seg button{background:transparent}
+[data-theme="dark"] .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
 [data-theme="dark"] a{color:#8fd9c2}
 [data-theme="dark"] .prog-bar{background:#26302c}
 [data-theme="dark"] .prog span{color:var(--gold)}

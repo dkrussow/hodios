@@ -11,6 +11,13 @@
 const CWWP = "https://cwwp2.dot.ca.gov/data";
 const CC_HOURS = 6;   // a chain control reported now is assumed to hold for the next 6 hours, then the forecast decides
 
+/* Caltrans chain-control checkpoint statuses (cc feed). level = chain level for the R-codes; kind for the others.
+   RC road closed, HT all traffic held, TTA truck-trailer combinations turned around, TTSD trucks pulling doubles
+   turned around, MAX / MIN truck chain requirements in effect (chains are up at that checkpoint). */
+const CC_STATUS = {R1:{level:1}, R2:{level:2}, R3:{level:3}, RC:{kind:"closed"}, HT:{kind:"held"},
+                   TTA:{kind:"trailers"}, TTSD:{kind:"doubles"}, MAX:{kind:"truckmax", level:1}, MIN:{kind:"truckmin", level:1}};
+const CC_AREA_MI = 15;   // a checkpoint sits at the start of its control area, which often runs 15–25 mi past it
+
 const routeNo = s => { const m = (s || "").match(/\d+/); return m ? String(+m[0]) : ""; };
 const WSDOT_KEY = "177321aa-06da-4fef-a982-70f0e0bf2174";   // free WSDOT access code; the owner agreed keys can be public
 
@@ -56,6 +63,7 @@ function dirOK(flow, head){
   return Math.cos((head - want)*Math.PI/180) > -0.2;
 }
 
+const safe = list => list.map(c => ({...c, text:noTags(c.text), place:noTags(c.place), route:noTags(c.route)}));
 async function fetchAdvisories(route){
   // only California routes for now; districts the route could touch are all fetched (each feed is small)
   const inCA = route.P.some((p, i) => { if (i % 40) return false; const [la, lo] = p;
@@ -65,28 +73,34 @@ async function fetchAdvisories(route){
   const inWA = route.P.some((p, i) => !(i % 40) && p[0] > 45.6 && p[0] < 49.1 && p[1] > -124.9 && p[1] < -116.9);
   const inUT = route.P.some((p, i) => !(i % 40) && p[0] > 37 && p[0] < 42 && p[1] > -114.06 && p[1] < -109.04);
   const inOR = route.P.some((p, i) => !(i % 40) && p[0] > 41.99 && p[0] < 46.3 && p[1] > -124.6 && p[1] < -116.45);
-  const wa = Promise.all([inWA ? fetchWSDOT().catch(e => { console.warn("WSDOT", e); return []; }) : [],
-                          inOR ? fetchOregon().catch(e => { console.warn("Oregon", e); return []; }) : [],
-                          inUT ? fetchUtah().catch(e => { console.warn("Utah", e); return []; }) : []]).then(a => a.flat());
+  const failed = [];   // feeds that didn't load: shown to the driver, never treated as "nothing reported"
+  const wa = Promise.all([inWA ? fetchWSDOT().catch(e => { console.warn("WSDOT", e); failed.push("Washington road alerts (WSDOT)"); return []; }) : [],
+                          inOR ? fetchOregon().catch(e => { console.warn("Oregon", e); failed.push("Oregon road alerts (TripCheck)"); return []; }) : [],
+                          inUT ? fetchUtah().catch(e => { console.warn("Utah", e); failed.push("Utah road alerts (UDOT)"); return []; }) : []]).then(a => a.flat());
   const others = [inWA && "WA", inOR && "OR", inUT && "UT"].filter(Boolean);
-  if (!inCA) return {closures:await wa, chains:[], fetchedAt:Date.now(), states:others};
+  if (!inCA) { const c = await wa; return {closures:safe(c), chains:[], fetchedAt:Date.now(), states:others, failed}; }
   const ds = Array.from({length:12}, (_, i) => i + 1), pad = n => String(n).padStart(2, "0");
-  const get = async u => { try { const r = await fetch(u); return r.ok ? (await r.json()).data || [] : []; } catch (e) { return []; } };
-  const [lcs, cc] = await Promise.all([
-    Promise.all(ds.map(d => get(`${CWWP}/d${d}/lcs/lcsStatusD${pad(d)}.json`))).then(a => a.flat()),
-    Promise.all(ds.map(d => get(`${CWWP}/d${d}/cc/ccStatusD${pad(d)}.json`))).then(a => a.flat()),
+  const get = async u => { try { const r = await fetch(u); if (r.ok) return (await r.json()).data || []; } catch (e) {} return null; };
+  const NO_CC = [4, 5, 12];   // districts with no chain-control feed (their file always answers 500)
+  const [lcsA, ccA] = await Promise.all([
+    Promise.all(ds.map(d => get(`${CWWP}/d${d}/lcs/lcsStatusD${pad(d)}.json`))),
+    Promise.all(ds.map(d => NO_CC.includes(d) ? [] : get(`${CWWP}/d${d}/cc/ccStatusD${pad(d)}.json`))),
   ]);
+  const miss = a => ds.filter((d, i) => a[i] === null);
+  const mc = [...new Set([...miss(ccA), ...miss(lcsA)])].sort((a, b) => a - b);
+  if (mc.length) failed.push(`Caltrans closures and chain controls${mc.length >= 9 ? "" : ` (district ${mc.join(", ")})`}`);
+  const lcs = lcsA.flat().filter(Boolean), cc = ccA.flat().filter(Boolean);
   const closures = lcs.map(x => x.lcs).filter(Boolean).filter(c => c.closure && /Mainline/i.test(c.closure.facility || "Mainline")).map(c => {
     const b = c.location.begin, e = c.location.end, t = c.closure.closureTimestamp;
     return {kind:c.closure.typeOfClosure, work:c.closure.typeOfWork, lanes:c.closure.lanesClosed, flow:c.location.travelFlowDirection,
       route:b.beginRoute, a:[+b.beginLatitude, +b.beginLongitude], b:[+e.endLatitude, +e.endLongitude], place:b.beginNearbyPlace || b.beginLocationName,
       start:+t.closureStartEpoch*1000, end:t.isClosureEndIndefinite === "true" ? Infinity : +t.closureEndEpoch*1000, id:c.index};
   }).filter(c => isFinite(c.a[0]) && c.start);
-  const chains = cc.map(x => x.cc).filter(c => c && c.inService === "true" && /^R-?[123]/.test(c.statusData.status)).map(c => ({
-    level:+c.statusData.status.replace(/\D/g, ""), status:c.statusData.status, text:c.statusData.statusDescription,
+  const chains = cc.map(x => x.cc).filter(c => c && c.inService === "true" && CC_STATUS[c.statusData.status.replace(/-/, "")]).map(c => ({
+    ...CC_STATUS[c.statusData.status.replace(/-/, "")], status:c.statusData.status, text:c.statusData.statusDescription,
     route:c.location.route, p:[+c.location.latitude, +c.location.longitude], place:c.location.locationName || c.location.nearbyPlace, flow:c.location.direction}));
   const wac = await wa;
-  return {closures:[...closures, ...wac], chains, fetchedAt:Date.now(), states:["CA", ...others]};
+  return {closures:safe([...closures, ...wac]), chains:safe(chains), fetchedAt:Date.now(), states:["CA", ...others], failed};
 }
 
 /* Attach each closure and chain control to the miles of the route it sits on (same route number, within ~400 m). */
@@ -110,7 +124,9 @@ function applyAdvisories(bins, route){
   }
   for (const c of adv.chains) {
     const i = onRoute(c.p, routeNo(c.route)); if (i < 0) continue;
-    for (let k = Math.max(0, i-1); k <= Math.min(bins.length-1, i+1); k++) (bins[k].adv || (bins[k].adv = [])).push({type:"chains", ...c, fetchedAt:adv.fetchedAt});
+    // driving the checkpoint's direction, the control area runs on past it; the other way, mark the checkpoint only
+    const ahead = c.flow && dirOK(c.flow, bins[i].head) ? CC_AREA_MI : 1;
+    for (let k = Math.max(0, i-1); k <= Math.min(bins.length-1, i+ahead); k++) (bins[k].adv || (bins[k].adv = [])).push({type:"chains", ...c, fetchedAt:adv.fetchedAt});
   }
 }
 
@@ -125,9 +141,21 @@ function advisoryAt(veh, bin, t){
       else if (a.kind === "Alert") { lv = Math.max(lv, 2); why.push(`${src}: ${a.text}`); }
       else { lv = Math.max(lv, 1); why.push(a.text ? `${src}: ${a.text}` : `${src}: ${a.kind.toLowerCase()} closure${at}, ${when}`); }
     }
+    // chain notices from Oregon / Washington incident feeds: Dave's rule, any chain requirement with a trailer = Warning
+    if (a.type === "closure" && a.kind !== "Full" && t >= a.start && t <= a.end && /chains?\b|traction tires|traction devices/i.test(a.text || "")) {
+      const all = /all vehicles|chains required|vehicles towing/i.test(a.text);
+      lv = Math.max(lv, veh.trailer || (veh.chains && all) ? 3 : 2);
+      if (veh.trailer) why.push(`${a.src || "Road report"}: chain requirement (trailer: don't go)`);
+    }
     if (a.type === "chains" && t <= a.fetchedAt + CC_HOURS*H3) {
-      const strict = veh.trailer || veh.chains, l = a.level >= 3 || strict ? 3 : a.level === 2 ? 2 : 1;
-      lv = Math.max(lv, l); why.push(`Caltrans chain control ${a.status} at ${a.place} (reported ${fmtT(a.fetchedAt, false)})`);
+      const strict = veh.trailer || veh.chains, rep = `(Caltrans, reported ${fmtT(a.fetchedAt, false)})`;
+      if (a.kind === "closed") { lv = 3; why.push(`Road closed at ${a.place} ${rep}`); }
+      else if (a.kind === "held") { lv = Math.max(lv, veh.trailer ? 3 : 2); why.push(`All traffic held at ${a.place} ${rep}`); }
+      else if (a.kind === "trailers") { lv = Math.max(lv, veh.trailer ? 3 : 2); why.push(`Trailers being turned around at ${a.place}, traction problems ${rep}`); }
+      else if (a.kind === "doubles") { lv = Math.max(lv, veh.trailer ? 2 : 1); why.push(`Trucks with doubles turned around at ${a.place} ${rep}`); }
+      else if (a.kind) { lv = Math.max(lv, strict ? 3 : 1); why.push(`Truck chain requirement ${a.status} at ${a.place}, chains are up ${rep}`); }
+      else { const l = a.level >= 3 || strict ? 3 : a.level === 2 ? 2 : 1;
+        lv = Math.max(lv, l); why.push(`Caltrans chain control ${a.status} at ${a.place} (reported ${fmtT(a.fetchedAt, false)})`); }
     }
   }
   return {lv, why:[...new Set(why)]};

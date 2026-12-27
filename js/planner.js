@@ -36,23 +36,51 @@ function buildModel(route, wx, veh){
     let g = 0, zmax = -1e9, sec = 0;
     for (let i = a; i < b; i++) {
       if (!isNaN(g5[i]) && Math.abs(g5[i]) > Math.abs(g)) g = g5[i];
-      zmax = Math.max(zmax, zf[i]);
+      if (!isNaN(zf[i])) zmax = Math.max(zmax, zf[i]);
       while (s < spd.length-1 && spd[s+1][0] <= d[i]) s++;
       sec += (d[i+1]-d[i]) / spd[s][1];
     }
     const mid = (a+b) >> 1, mile = d[mid]/M_PER_MI;
     let wp = wx.pts[0]; for (const p of wx.pts) if (Math.abs(p.mile-mile) < Math.abs(wp.mile-mile)) wp = p;
+    const noZ = zmax < -1e8;   // no elevation for this mile (USGS didn't answer): grade unknown, snow assumed
     const ag = veh.noGrade ? 0 : Math.abs(g), gl = Math.min(veh.gradeMax ?? 3, ag >= veh.grade[2] ? 3 : ag >= veh.grade[1] ? 2 : ag >= veh.grade[0] ? 1 : 0);   // steep grades are a Warning only when towing
     const av = (wx.avy || []).find(z => P[mid][0] >= z.bbox[0] && P[mid][0] <= z.bbox[1] && P[mid][1] >= z.bbox[2] && P[mid][1] <= z.bbox[3] && inPoly(P[mid], z.polys)) || null;
-    bins.push({a, b, mile, from:d[a]/M_PER_MI, to:d[b]/M_PER_MI, P:P[mid], z:zmax, grade:g, gl,
+    // never-road: a trailer never crosses CA-108 Sonora Pass, even with grade checks off
+    const never = veh.trailer && NEVER_TRAILER.some(r => inBox(P[mid], r.box) && (!r.road || r.road.test(route.N[mid] || ""))) ? NEVER_TRAILER.find(r => inBox(P[mid], r.box)).name : null;
+    bins.push({a, b, mile, from:d[a]/M_PER_MI, to:d[b]/M_PER_MI, P:P[mid], z:noZ ? NaN : zmax, noZ, grade:g, gl:never ? 3 : gl, never,
                head:bearing(P[a], P[b]), sec, wp, road:route.N[mid]||"", av});
   }
   const sup = typeof applySupport === "function" ? applySupport(bins, route, veh) : null;
   const cell = typeof applyCell === "function" ? applyCell(bins, route, veh) : null;
   if (typeof applyAdvisories === "function") applyAdvisories(bins, route);
   if (typeof applyHazards === "function") applyHazards(bins, route);
-  const wxEnd = Math.min(...Object.values(wx.grids).map(gr => seriesEnd(gr.temperature)));
-  return {bins, wx, veh, wxEnd, per, sup, cell, haz:route.haz || null, baseSec: bins.reduce((x, b) => x + b.sec, 0)};
+  // forecast end: the shortest forecast among points that have one (a point with no temperature series is a data gap, not "beyond 7 days")
+  const ends = Object.values(wx.grids).map(gr => seriesEnd(gr.temperature)).filter(e => e > 0);
+  const wxEnd = ends.length ? Math.min(...ends) : 0;
+  return {bins, wx, veh, wxEnd, gaps:dataGaps(route, wx, bins), per, sup, cell, haz:route.haz || null, baseSec: bins.reduce((x, b) => x + b.sec, 0)};
+}
+
+/* Roads a trailer must never use (Dave's never-roads). box = [latMin, latMax, lonMin, lonMax]. */
+const NEVER_TRAILER = [{name:"CA-108 Sonora Pass", box:[38.22, 38.40, -119.85, -119.55], road:/108|Sonora/i}];
+const inBox = (p, b) => p[0] >= b[0] && p[0] <= b[1] && p[1] >= b[2] && p[1] <= b[3];
+
+/* Data that didn't load for this route. Missing data must never read as "clear", so each gap is told to the driver. */
+function dataGaps(route, wx, bins){
+  const out = [], n = bins.length;
+  const noZ = bins.filter(b => b.noZ).length;
+  if (noZ) out.push(`Elevation didn't load for ${noZ} of ${n} miles: grades there aren't checked and snow is assumed to reach the road.`);
+  const pts = wx.pts || [], miss = k => pts.filter(p => { const g = wx.grids[p.grid]; return !g || !g[k] || !g[k].length; });
+  const msg = (k, what) => { const m = miss(k); if (m.length) out.push(`NWS sent no ${what} forecast for ${m.length} of ${pts.length} points${m[0].place ? ` (e.g. near ${m[0].place})` : ""}; that part isn't checked.`); };
+  msg("temperature", "temperature"); msg("snowfallAmount", "snowfall");
+  const nw = pts.filter(p => { const g = wx.grids[p.grid]; return !g || (!(g.windGust || []).length && !(g.windSpeed || []).length); });
+  if (nw.length) out.push(`NWS sent no wind forecast for ${nw.length} of ${pts.length} points; that part isn't checked.`);
+  const adv = route.adv;
+  if (adv && adv.failed && adv.failed.length) out.push(`Couldn't load ${adv.failed.join("; ")}. Check 511 / QuickMap before you go.`);
+  if (route.advFailed) out.push("Couldn't load road closures and chain controls. Check 511 / QuickMap before you go.");
+  const hz = route.haz;
+  if (hz && hz.fires === null) out.push("Couldn't load wildfire perimeters (NIFC).");
+  if (route.svcFailed) out.push("Couldn't load gas stations, chargers and hospitals; gaps between them aren't checked.");
+  return out;
 }
 
 function alertsAt(wx, wp, t){
@@ -64,8 +92,10 @@ function conditions(m, bin, t){
   const veh = m.veh, gr = m.wx.grids[bin.wp.grid];
   if (!gr || t >= m.wxEnd) return {nodata:true, wl:-1, wd:-1, cl:-1, slow:1, why:["Beyond the 7-day forecast"]};
   const tC = seriesAt(gr.temperature, t), tF = tC == null ? null : tC*9/5 + 32;
-  const snowLvFt = (seriesAt(gr.snowLevel, t) ?? 9e9) * FT;
-  const above = bin.z > snowLvFt - 1000;               // treat snow as rain well below the snow level
+  // NWS snowfall is trusted. The snow level only softens it: well below the snow level AND above freezing, it falls as rain.
+  // No snow level or no elevation for this mile: keep the snow.
+  const snowLv = seriesAt(gr.snowLevel, t);
+  const above = snowLv == null || isNaN(bin.z) || bin.z > snowLv*FT - 1000 || tF == null || tF <= 35;
   const snowHr = above ? (seriesAt(gr.snowfallAmount, t, true) || 0)/25.4 : 0;
   const snow6 = above ? seriesSum(gr.snowfallAmount, t-6*H3, t)/25.4 : 0;
   const snow12 = above ? seriesSum(gr.snowfallAmount, t-12*H3, t)/25.4 : 0;
@@ -92,17 +122,22 @@ function conditions(m, bin, t){
   if (!chains && !snowHr && cold && rainHr > 0.01) { wl = Math.max(wl, 2); why.push(`Wet road at ${tF.toFixed(0)}°F, ice possible`); }
   if (!cold && rainHr >= .15) { wl = Math.max(wl, 1); why.push("Heavy rain"); }
   if (vis != null && vis < 400) { wl = Math.max(wl, 2); why.push("Low visibility"); }
+  const slick = ice > 0 || heavy || chains || snowHr > 0.02 || (cold && rainHr > 0.01);   // something on the road, not just fog
   for (const a of alertsAt(m.wx, bin.wp, t)) {
     const e = a.event;
-    if (/Winter Storm Warning|Blizzard|Ice Storm/.test(e)) { wl = Math.max(wl, veh.trailer && (snowHr || snow12) ? 3 : 2); why.push("NWS " + e); }
+    if (/Lake Wind/.test(e)) { if (veh.trailer) { wd = Math.max(wd, 1); why.push("NWS " + e); } }
+    else if (/Blizzard Warning|Ice Storm Warning|Snow Squall|Dust Storm Warning|Extreme Cold Warning|Flash Flood Warning/.test(e)) { wl = 3; why.push("NWS " + e); }
+    else if (/Winter Storm Warning/.test(e)) { wl = Math.max(wl, veh.trailer && (snowHr || snow12) ? 3 : 2); why.push("NWS " + e); }
     else if (/Avalanche Warning/.test(e)) { wl = 3; why.push("NWS " + e); }
     else if (/Avalanche/.test(e)) { wl = Math.max(wl, 2); why.push("NWS " + e); }
-    else if (/Winter Weather Advisory|Freeze|Dense Fog/.test(e)) { wl = Math.max(wl, 1); why.push("NWS " + e); }
+    else if (/Blowing Dust|Dust Advisory|Freezing Fog|Freezing Spray|Flood Warning|Cold Weather Advisory|Wind Chill Warning/.test(e)) { wl = Math.max(wl, 2); why.push("NWS " + e); }
+    else if (/Winter Storm Watch|Blizzard Watch|Ice Storm Watch|Winter Weather Advisory|Freeze|Dense Fog|Flood Advisory|Flood Watch|Wind Chill/.test(e)) { wl = Math.max(wl, 1); why.push("NWS " + e); }
+    else if (/High Wind Watch|Extreme Wind Watch/.test(e)) { wd = Math.max(wd, 1); why.push("NWS " + e); }
     else if (/High Wind Warning|Extreme Wind/.test(e)) { wd = Math.max(wd, veh.trailer ? 3 : 2); why.push("NWS " + e); }
     else if (/Wind Advisory/.test(e)) { wd = Math.max(wd, veh.trailer ? 2 : 1); why.push("NWS " + e); }
   }
   // Caltrans closures and chain controls on this mile
-  if (bin.adv) { const a = advisoryAt(veh, bin, t); if (a.lv) { wl = Math.max(wl, a.lv); why.push(...a.why); if (a.lv >= 3) slow = Math.min(slow, .7); } }
+  if (bin.adv) { const a = advisoryAt(veh, bin, t); if (a.lv) { wl = Math.max(wl, a.lv); if (a.lv >= 3) why.unshift(...a.why); else why.push(...a.why); if (a.lv >= 3) slow = Math.min(slow, .7); } }
   // wildfire near the route, smoke at the hour you get there, Washington pass restrictions (hazards.js)
   if (typeof hazardAt === "function" && (bin.hz || m.haz)) { const h = hazardAt(m, bin, t); if (h.lv) { wl = Math.max(wl, h.lv); why.push(...h.why); } }
   // avalanche center danger while its forecast is valid: High, Extreme or an avalanche warning = red
@@ -120,7 +155,8 @@ function conditions(m, bin, t){
   if (wd >= 3) slow = Math.min(slow, .85);
   const night = sunAlt(bin.P[0], bin.P[1], t) < -0.83;
   let cl = Math.max(wl, wd);
-  if (wl >= 2 && bin.gl >= 2) { cl = 3; why.push(`Snow or ice on a ${Math.abs(bin.grade).toFixed(0)}% grade`); }
+  if (wl >= 2 && bin.gl >= 2 && !bin.never) { cl = 3; why.push(slick ? `Snow or ice on a ${Math.abs(bin.grade).toFixed(0)}% grade` : `Poor conditions on a ${Math.abs(bin.grade).toFixed(0)}% grade`); }
+  if (bin.never) why.push(`${bin.never}: never with a trailer`);
   const alerts = alertsAt(m.wx, bin.wp, t).map(a => a.event);
   return {wl, wd, cl, slow, night, why, tF, gust, wind, dir, cross, headw, snowHr, snow6, snow12, snow24, rainHr, vis, ice, alerts};
 }
