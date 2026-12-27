@@ -45,9 +45,11 @@ controls, truck screening and trailer turn-arounds (TTA) still in force. Code: `
    anyone who knows it can read and post to it).
 2. In GitHub: repository Settings > Secrets and variables > Actions > New repository secret, name `NTFY_TOPIC`, value
    the same topic name.
-3. Make it loud: in ntfy Settings turn on keep alerting for highest priority (wording varies by version), and in the
-   notification channel for **Max priority** allow sound, choose an alarm-like sound and turn on **Override Do Not
-   Disturb**. Keep the ring volume up. Android battery settings: set ntfy to Unrestricted.
+3. Make it loud: in ntfy Settings leave **Keep alerting for highest priority** off (ring once; with it on, the alarm
+   repeats until dismissed, and if the notification is hidden the only way out is Force stop). In the notification
+   channel for **Max priority** allow sound, choose a loud sound, set it to Alert (not Silent or Minimize) and turn on
+   **Override Do Not Disturb**. Keep the ring volume up. Android battery settings: set ntfy to Unrestricted. After any
+   Force stop, open ntfy once or it won't receive the next alarm. Full steps: `alarm-help.html`.
 4. Arm it once with **Just send a test alarm** ticked to hear it.
 
 **From Hodios (easiest):** tick **Check if I-80 is open right now** at the top of the trip page. If Caltrans shows
