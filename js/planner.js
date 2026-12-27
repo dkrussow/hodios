@@ -50,8 +50,9 @@ function buildModel(route, wx, veh){
   const sup = typeof applySupport === "function" ? applySupport(bins, route, veh) : null;
   const cell = typeof applyCell === "function" ? applyCell(bins, route, veh) : null;
   if (typeof applyAdvisories === "function") applyAdvisories(bins, route);
+  if (typeof applyHazards === "function") applyHazards(bins, route);
   const wxEnd = Math.min(...Object.values(wx.grids).map(gr => seriesEnd(gr.temperature)));
-  return {bins, wx, veh, wxEnd, per, sup, cell, baseSec: bins.reduce((x, b) => x + b.sec, 0)};
+  return {bins, wx, veh, wxEnd, per, sup, cell, haz:route.haz || null, baseSec: bins.reduce((x, b) => x + b.sec, 0)};
 }
 
 function alertsAt(wx, wp, t){
@@ -102,6 +103,8 @@ function conditions(m, bin, t){
   }
   // Caltrans closures and chain controls on this mile
   if (bin.adv) { const a = advisoryAt(veh, bin, t); if (a.lv) { wl = Math.max(wl, a.lv); why.push(...a.why); if (a.lv >= 3) slow = Math.min(slow, .7); } }
+  // wildfire near the route, smoke at the hour you get there, Washington pass restrictions (hazards.js)
+  if (typeof hazardAt === "function" && (bin.hz || m.haz)) { const h = hazardAt(m, bin, t); if (h.lv) { wl = Math.max(wl, h.lv); why.push(...h.why); } }
   // avalanche center danger while its forecast is valid: High, Extreme or an avalanche warning = red
   const av = bin.av;
   if (av && t >= av.start - 12*H3 && t <= av.end) {

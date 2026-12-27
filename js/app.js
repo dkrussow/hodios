@@ -73,6 +73,7 @@ function drawMap(){
     const txt = a.type === "chains" ? `Chain control ${a.status} at ${a.place}: ${a.text}` :
       a.text ? `${a.src}: ${a.text}` : `${a.kind} closure near ${a.place} (${a.work}), ${fmtT(a.start)} to ${isFinite(a.end) ? fmtT(a.end) : "until further notice"}`;
     mapMarks.push(L.circleMarker(a.type === "chains" ? a.p : a.a, {radius:7, color:"#fff", weight:2, fillColor:col, fillOpacity:1}).bindTooltip("Caltrans: " + txt).addTo(map)); }
+  if (typeof hazardLayers === "function") for (const l of hazardLayers(route)) mapMarks.push(l.addTo(map));
   mapMarks.push(L.circleMarker(route.P[0], {radius:7, color:"#1f6f5c", fillOpacity:1}).addTo(map));
   mapMarks.push(L.circleMarker(route.P[route.P.length-1], {radius:7, color:"#1d2420", fillOpacity:1}).addTo(map));
   if (!S.fitted) { map.invalidateSize(); map.fitBounds(L.latLngBounds((S.opts || [{route}]).flatMap(o => o.route.P.filter((_, i) => i % 40 === 0))), {padding:[16,16]}); S.fitted = true; }
@@ -86,7 +87,7 @@ function renderOpts(){
     const b = document.createElement("button"); b.type = "button"; b.className = "opt-card l" + lv; b.setAttribute("aria-pressed", k === S.sel);
     b.innerHTML = "<b></b><span class=a></span><span class=c></span>";
     b.querySelector("b").textContent = `Route ${k+1} · ${o.label}`;
-    b.querySelector(".a").textContent = `${o.route.miles.toFixed(0)} mi · ${fmtDur(sim.hours)} · ${o.route.roads.slice(0, 4).join(", ")}`;
+    b.querySelector(".a").textContent = `${o.route.miles.toFixed(0)} mi · ${fmtDur(sim.hours)}${typeof fuelTxt === "function" ? fuelTxt(o.route) : ""} · ${o.route.roads.slice(0, 4).join(", ")}`;
     b.querySelector(".c").textContent = (rm > 0.5 ? `${LEVEL[3]}: ${rm.toFixed(0)} mi of red at this departure` : `${LEVEL[Math.max(0, lv)]} at this departure`) +
       (lv >= 2 ? ". Why: " + routeWhy(m, sim).join("; ") : "") + (o.route.svc ? "" : " (gas and help still loading)");
     b.onclick = () => selectOption(k); return b; }));
@@ -156,8 +157,9 @@ function renderAll(){
     `<span><i style="background:${NODATA}"></i>beyond forecast</span><span><i class="night"></i>dark</span><span>Clock times below the miles: when you reach each point.</span>`;
   $("#route-sum").textContent = `${route.miles.toFixed(0)} mi · ${route.roads.slice(0, 5).join(" → ")}`;
   $("#sources").textContent = `Forecast and warnings: National Weather Service, fetched ${fmtT(S.wx.fetchedAt)}. Reopen the page to refresh. ` +
-    `Road closures and chain controls: Caltrans (California only for now). Elevation: USGS 3DEP. Routing, map, gas stations, chargers and hospitals: © OpenStreetMap contributors via Valhalla and Overpass (small rural stations may be missing; call ahead). Travel times assume no stops.`;
-  $("#gmaps").href = gmapsLink();
+    `Road closures and chain controls: Caltrans (California only for now). Washington passes: WSDOT. Wildfire perimeters: NIFC. Smoke: Open-Meteo air-quality forecast (CAMS). Elevation: USGS 3DEP. Routing, map, gas stations, chargers and hospitals: © OpenStreetMap contributors via Valhalla and Overpass (small rural stations may be missing; call ahead). Travel times assume no stops.`;
+  if (typeof renderNav === "function") renderNav();
+  if (typeof renderFamily === "function" && !$("#fampanel").hidden) renderFamily();
   if (!$("#driver").hidden) renderDriver();
 }
 function pick(t0){
@@ -194,14 +196,7 @@ $("#best").addEventListener("click", () => {
   S.best = b; pick(b.t0);
 });
 
-/* ---------- Google Maps link: anchor points hold Google on this route ---------- */
-function gmapsLink(){
-  const {route} = S, P = route.P, n = P.length;
-  const p = new URLSearchParams({api:"1", destination:`${route.to.lat.toFixed(5)},${route.to.lon.toFixed(5)}`, travelmode:"driving"});
-  if (!route.from.here) p.set("origin", `${route.from.lat.toFixed(5)},${route.from.lon.toFixed(5)}`);
-  p.set("waypoints", [.25, .5, .75].map(f => P[Math.floor(n*f)]).map(a => `${a[0].toFixed(5)},${a[1].toFixed(5)}`).join("|"));
-  return "https://www.google.com/maps/dir/?" + p;
-}
+/* Google Maps, Apple Maps and GPX links: js/trip.js */
 
 /* ---------- share: link + short briefing, by text, WhatsApp or email ---------- */
 function shareURL(){
@@ -232,6 +227,7 @@ function renderDriver(){
   else if (Q.get("atmile")) k = Math.min(m.bins.length-1, +Q.get("atmile"));
   const t = Date.now() > sim.t0 && !Q.get("atmile") ? Date.now() : sim.bins[k].t;
   const live = simulate(m, t - (sim.bins[k].t - sim.t0));   // same plan, shifted to now
+  S.dk = k; S.live = live;
   // stretches over the next 2 hours; runs shorter than 3 miles fold into the next one so the list stays short
   const raw = [];
   for (let i = k; i < m.bins.length && live.bins[i].t - live.bins[k].t < 2*H3; i++) {
@@ -264,6 +260,8 @@ function renderDriver(){
     d.innerHTML = `<i style="background:${colOf(Math.max(lv, sv ? sv.lg : 0))}"></i><span></span><b></b>`; d.querySelector("span").textContent = msg;
     $("#d-ahead").prepend(d);
   }
+  if (typeof nextStopsRow === "function") { const t = nextStopsRow(route, m.bins[k].from);
+    if (t) { const d = document.createElement("div"); d.className = "row"; d.innerHTML = `<i style="background:transparent"></i><span></span><b></b>`; d.querySelector("span").textContent = t; $("#d-ahead").append(d); } }
   const cv = $("#d-prof"), sub = {...route};
   drawProfile(cv, route, m, live, "combined", "fill", [], m.bins[k].from);
 }
@@ -282,7 +280,7 @@ $("#d-ref").addEventListener("click", async () => {
   const b = $("#d-ref"); b.disabled = true; b.textContent = "Refreshing…";
   try {
     GRID_CACHE.clear && GRID_CACHE.clear();
-    const wx = await fetchWeather(S.route); S.wx = wx; if (S.opts && S.opts[S.sel]) await ensureAdv(S.opts[S.sel], true); if (S.opts && S.opts[S.sel]) { S.opts[S.sel].wx = wx; S.opts[S.sel].models = {}; }
+    const wx = await fetchWeather(S.route); S.wx = wx; if (S.opts && S.opts[S.sel]) await ensureAdv(S.opts[S.sel], true); if (S.opts && S.opts[S.sel]) { S.opts[S.sel].wx = wx; await ensureHaz(S.opts[S.sel], true); } if (S.opts && S.opts[S.sel]) { S.opts[S.sel].wx = wx; S.opts[S.sel].models = {}; }
     S.now = Date.now(); replan(S.sim ? S.sim.t0 : null); renderDriver();
   } catch (e) { $("#d-age").textContent = "Couldn't refresh (no signal?). Try again in a few minutes."; b.textContent = "Refresh forecast"; b.disabled = false; return; }
   b.textContent = "Refresh forecast"; b.disabled = false; renderAge();
@@ -443,6 +441,15 @@ function ensureAdv(o, force){
   }).catch(e => { console.warn("advisories", e); o.route.advP = null; });
   return o.route.advP;
 }
+/* Wildfire perimeters, smoke forecast and Washington pass reports for every route option (hazards.js). */
+function ensureHaz(o, force){
+  if (!o || typeof fetchHazards !== "function" || (!force && (o.route.haz || o.route.hazP))) return;
+  o.route.hazP = fetchHazards(o.route, o.wx).then(hz => {
+    o.route.haz = hz; o.route.hazP = null; o.models = {};
+    if (S.route === o.route) replan(S.sim ? S.sim.t0 : null); else if (S.sim) renderOpts();
+  }).catch(e => { console.warn("hazards", e); o.route.hazP = null; });
+  return o.route.hazP;
+}
 /* Cell coverage tiles along every route option (static files in data/cell). */
 function ensureCov(o){
   if (!o || o.route.cov || o.route.covP) return;
@@ -455,6 +462,7 @@ function replan(dep){
   if (!S.route) return;
   (S.opts || []).forEach(ensureCov);
   (S.opts || []).forEach(o => ensureAdv(o));
+  (S.opts || []).forEach(o => ensureHaz(o));
   ensureSvc(S.opts && S.opts[S.sel]); (S.opts || []).forEach(ensureSvc);
   S.m = buildModel(S.route, S.wx, vehNow());
   S.cand = candidates(S.m, S.now);
