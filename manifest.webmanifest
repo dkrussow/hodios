@@ -1,7 +1,7 @@
 {
-  "name": "Hodios: God of the Road",
+  "name": "Hodios: Guardian of the Road",
   "short_name": "Hodios",
-  "description": "When to leave, which way to go: route grades and the forecast at the hour you reach each mile.",
+  "description": "Every grade. Every storm. Every mile.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
