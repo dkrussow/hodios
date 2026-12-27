@@ -1,0 +1,32 @@
+# Oregon closures and incidents: ODOT's TripCheck API can't be read from a web page (no CORS), so this job copies
+# it every 15 minutes to the oregon-data branch, which the page reads from raw.githubusercontent.com.
+name: Oregon road data
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: oregon-data
+  cancel-in-progress: true
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+      - name: Fetch TripCheck incidents
+        env:
+          ODOT_KEY: 5d36e6b32c5841358604b9b1112320ae   # free ODOT TripCheck key; the owner agreed keys can be public
+        run: |
+          curl -sf --retry 3 --max-time 60 -H "Accept: application/json" -H "Ocp-Apim-Subscription-Key: $ODOT_KEY" \
+            https://api.odot.state.or.us/tripcheck/Incidents -o /tmp/inc.json
+          mkdir -p /tmp/out && python3 tools/oregon.py /tmp/inc.json /tmp/out/oregon.json
+      - name: Publish to the oregon-data branch
+        run: |
+          cd /tmp/out && git init -q -b oregon-data && git add oregon.json
+          git -c user.name="hodios-data" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Oregon road data"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" oregon-data
