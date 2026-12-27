@@ -53,6 +53,12 @@ function drawMap(){
     mapMarks.push(L.circleMarker([p.lat, p.lon], {radius:p.kind === "er" ? 6 : 4, color:"#fff", weight:1.5, fillColor:col, fillOpacity:1})
       .bindTooltip(`${SVC_KIND[p.kind]}: ${p.name}${p.town ? ", " + p.town : ""} · mile ${p.mile.toFixed(0)}${p.off > .3 ? `, ${p.off.toFixed(1)} mi off route` : ""}${p.hours ? " · " + p.hours : ""}`).addTo(map));
   }
+  const advSeen = new Set();
+  for (const b of m.bins) for (const a of b.adv || []) { const id = a.type + (a.id || a.place); if (advSeen.has(id)) continue; advSeen.add(id);
+    const full = a.type === "closure" && a.kind === "Full", col = a.type === "chains" ? "#1f5fbf" : full ? "#c0392b" : "#e07b1a";
+    const txt = a.type === "chains" ? `Chain control ${a.status} at ${a.place}: ${a.text}` :
+      `${a.kind} closure near ${a.place} (${a.work}), ${fmtT(a.start)} to ${isFinite(a.end) ? fmtT(a.end) : "until further notice"}`;
+    mapMarks.push(L.circleMarker(a.type === "chains" ? a.p : a.a, {radius:7, color:"#fff", weight:2, fillColor:col, fillOpacity:1}).bindTooltip("Caltrans: " + txt).addTo(map)); }
   mapMarks.push(L.circleMarker(route.P[0], {radius:7, color:"#1f6f5c", fillOpacity:1}).addTo(map));
   mapMarks.push(L.circleMarker(route.P[route.P.length-1], {radius:7, color:"#1d2420", fillOpacity:1}).addTo(map));
   if (!S.fitted) { map.invalidateSize(); map.fitBounds(L.latLngBounds((S.opts || [{route}]).flatMap(o => o.route.P.filter((_, i) => i % 40 === 0))), {padding:[16,16]}); S.fitted = true; }
@@ -134,7 +140,7 @@ function renderAll(){
     `<span><i style="background:${NODATA}"></i>beyond forecast</span><span><i class="night"></i>dark</span><span>Clock times below the miles: when you reach each point.</span>`;
   $("#route-sum").textContent = `${route.miles.toFixed(0)} mi · ${route.roads.slice(0, 5).join(" → ")}`;
   $("#sources").textContent = `Forecast and warnings: National Weather Service, fetched ${fmtT(S.wx.fetchedAt)}. Reopen the page to refresh. ` +
-    `Elevation: USGS 3DEP. Routing, map, gas stations, chargers and hospitals: © OpenStreetMap contributors via Valhalla and Overpass (small rural stations may be missing; call ahead). Travel times assume no stops.`;
+    `Road closures and chain controls: Caltrans (California only for now). Elevation: USGS 3DEP. Routing, map, gas stations, chargers and hospitals: © OpenStreetMap contributors via Valhalla and Overpass (small rural stations may be missing; call ahead). Travel times assume no stops.`;
   $("#gmaps").href = gmapsLink();
   if (!$("#driver").hidden) renderDriver();
 }
@@ -259,7 +265,7 @@ $("#d-ref").addEventListener("click", async () => {
   const b = $("#d-ref"); b.disabled = true; b.textContent = "Refreshing…";
   try {
     GRID_CACHE.clear && GRID_CACHE.clear();
-    const wx = await fetchWeather(S.route); S.wx = wx; if (S.opts && S.opts[S.sel]) { S.opts[S.sel].wx = wx; S.opts[S.sel].models = {}; }
+    const wx = await fetchWeather(S.route); S.wx = wx; if (S.opts && S.opts[S.sel]) await ensureAdv(S.opts[S.sel], true); if (S.opts && S.opts[S.sel]) { S.opts[S.sel].wx = wx; S.opts[S.sel].models = {}; }
     S.now = Date.now(); replan(S.sim ? S.sim.t0 : null); renderDriver();
   } catch (e) { $("#d-age").textContent = "Couldn't refresh (no signal?). Try again in a few minutes."; b.textContent = "Refresh forecast"; b.disabled = false; return; }
   b.textContent = "Refresh forecast"; b.disabled = false; renderAge();
@@ -411,8 +417,18 @@ function ensureSvc(o){
     if (S.route === o.route) replan(S.sim ? S.sim.t0 : null); else if (S.sim) renderOpts();
   }).catch(e => { console.warn("services", e); o.route.svcP = null; if (S.route === o.route && S.layer === "support") status("Couldn't load gas stations and chargers. Try again later.", true); });
 }
+/* Caltrans closures and chain controls for every route option, fetched in the background. */
+function ensureAdv(o, force){
+  if (!o || (!force && (o.route.adv || o.route.advP))) return;
+  o.route.advP = fetchAdvisories(o.route).then(adv => {
+    o.route.adv = adv; o.route.advP = null; o.models = {};
+    if (S.route === o.route) replan(S.sim ? S.sim.t0 : null); else if (S.sim) renderOpts();
+  }).catch(e => { console.warn("advisories", e); o.route.advP = null; });
+  return o.route.advP;
+}
 function replan(dep){
   if (!S.route) return;
+  (S.opts || []).forEach(o => ensureAdv(o));
   ensureSvc(S.opts && S.opts[S.sel]); (S.opts || []).forEach(ensureSvc);
   S.m = buildModel(S.route, S.wx, vehNow());
   S.cand = candidates(S.m, S.now);
