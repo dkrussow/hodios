@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hodios · I-80 reopen alarm: set up your phone</title>
+<meta name="theme-color" content="#0f1412">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("hodios-theme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Unbounded:wght@700;800&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="theme.css">
+<style>
+  .help{max-width:720px;margin:0 auto;display:grid;gap:16px;padding-bottom:40px}
+  .help h1{font:400 1.9rem/1.15 "Marcellus",Georgia,serif;margin:18px 0 4px}
+  .help h2{margin:0 0 8px} .help h3{margin:16px 0 6px;font-size:1.05rem}
+  .help ol,.help ul{padding-left:22px;line-height:1.55;margin:6px 0} .help li{margin:4px 0}
+  .help p{line-height:1.55;margin:6px 0}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap} .tabs a{flex:1;text-align:center}
+  .warn{border-left:4px solid #e07b1a;padding:6px 12px;background:rgba(224,123,26,.08);border-radius:6px}
+  b.k{font-family:"IBM Plex Mono",monospace;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap help">
+  <p><a href="./">← Back to Hodios</a></p>
+  <h1>I-80 reopen alarm: set up your phone</h1>
+  <p>When I-80 is closed for snow, Hodios can watch Caltrans every minute and ring your phone as soon as the freeway
+    opens again. The alarm arrives through a free app called <b>ntfy</b> (say "notify"). You only set this up once.</p>
+  <p class="warn"><b>Before you start, ask Dave for the topic name.</b> It's a private name, like a password, that
+    connects your phone to the alarm. It isn't written on this page because anyone who knows it could read the alarms.</p>
+  <nav class="tabs" aria-label="Pick your phone"><a class="btn" href="#android">Android phone</a><a class="btn" href="#iphone">iPhone</a></nav>
+
+  <section class="panel" id="android">
+    <h2>Android</h2>
+    <h3>1. Install ntfy and subscribe</h3>
+    <ol>
+      <li>Open the Play Store, search for <b>ntfy</b>, and install it (by Philipp Heckel).
+        Or tap <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">ntfy on Google Play</a>.</li>
+      <li>Open ntfy and allow notifications when it asks.</li>
+      <li>Tap the round <b>+</b> button. Under <b>Topic name</b>, type the name Dave gave you, exactly.</li>
+      <li>Turn on <b>Instant delivery</b> if you see it (it makes the alarm arrive right away instead of minutes later), then tap <b>Subscribe</b>.</li>
+    </ol>
+    <h3>2. Make it ring like an alarm</h3>
+    <ol>
+      <li>In ntfy, tap the <b>⋮</b> menu (top right), then <b>Settings</b>.</li>
+      <li>Turn on <b>Keep alerting for highest priority</b>. The alarm then keeps sounding until you dismiss it.</li>
+      <li>Tap <b>Channel settings</b> (it says "Do Not Disturb (DND) override, sounds, etc."). Tap <b>Max priority</b>.</li>
+      <li>Make sure it's allowed and set to <b>Alert</b> (sound on). Tap <b>Sound</b> and pick a loud one.</li>
+      <li>Turn on <b>Override Do Not Disturb</b> (some phones call it <b>Ignore Do Not Disturb</b>).</li>
+    </ol>
+    <p><b>Samsung phones:</b> if you don't see Max priority or the sound choice, open the phone's <b>Settings › Notifications ›
+      Advanced settings</b> and turn on <b>Manage notification categories for each app</b>. Then go back to step 2.3.</p>
+    <h3>3. Keep it from being put to sleep</h3>
+    <ol>
+      <li>Phone <b>Settings › Apps › ntfy › Battery</b>, and choose <b>Unrestricted</b> (or <b>Don't optimize</b>).</li>
+      <li>Keep the ring volume up. Do Not Disturb can be overridden, but a phone turned all the way down stays quiet.</li>
+    </ol>
+  </section>
+
+  <section class="panel" id="iphone">
+    <h2>iPhone</h2>
+    <h3>1. Install ntfy and subscribe</h3>
+    <ol>
+      <li>Open the App Store, search for <b>ntfy</b>, and install it.
+        Or tap <a href="https://apps.apple.com/us/app/ntfy/id1625396347" target="_blank" rel="noopener">ntfy on the App Store</a>.</li>
+      <li>Open ntfy and tap <b>Allow</b> when it asks to send notifications. If it asks about <b>Critical Alerts</b>, tap <b>Allow</b> too.</li>
+      <li>Tap <b>+</b>, type the topic name Dave gave you, exactly, and tap <b>Subscribe</b>.</li>
+    </ol>
+    <h3>2. Make it as loud as an iPhone allows</h3>
+    <ol>
+      <li>In ntfy, open <b>Settings</b>. If you see <b>Critical alerts for max priority</b>, turn it on. With critical alerts,
+        the alarm sounds even when the phone is on silent or in a Focus.</li>
+      <li>iPhone <b>Settings › Notifications › ntfy</b>: turn on <b>Allow Notifications</b>, <b>Sounds</b> and
+        <b>Time Sensitive Notifications</b>, and <b>Critical Alerts</b> if it's listed.</li>
+      <li>If you use a Focus (like Sleep), open <b>Settings › Focus</b>, pick it, and add ntfy under <b>Apps</b> so it's allowed through.</li>
+    </ol>
+    <p class="warn"><b>The iPhone alarm is weaker than Android's.</b> If your ntfy app doesn't offer critical alerts, the alarm
+      comes as a "Time Sensitive" notification: it gets through a Focus, but it plays one notification sound, not a
+      repeating alarm, and it stays <b>silent if the ring/silent switch is on silent</b>. Keep the phone off silent while
+      you're waiting for I-80.</p>
+  </section>
+
+  <section class="panel" id="silence">
+    <h2>When it goes off</h2>
+    <ul>
+      <li><b>Android:</b> to stop the sound, swipe the ntfy notification away or tap it. Pressing a volume button also quiets it on most phones.</li>
+      <li><b>iPhone:</b> tap or swipe away the notification. A critical alert can also be quieted with a volume button.</li>
+      <li>Tapping it opens Caltrans QuickMap. <b>Check the road before you leave</b>: chains may still be required,
+        and trucks and trailers may still be turned around. The alarm message lists what Caltrans still shows in force.</li>
+      <li>You'll also get a quieter message when the watch starts ("Hodios is watching…") and when it stops after about 5½ hours.</li>
+    </ul>
+  </section>
+
+  <section class="panel" id="test">
+    <h2>Test it</h2>
+    <p>Ask Dave to send a test alarm once you're subscribed. If it was quiet, go back over step 2 for your phone.</p>
+    <p class="note">Starting and stopping the alarm is done from Dave's phone in Hodios (check <b>Check if I-80 is open right
+      now</b> on the trip page). Everyone subscribed to the topic hears the same alarm.</p>
+  </section>
+
+  <p class="note">The alarm is a convenience, not a road clearance. Caltrans, posted signs and the CHP decide when a road is open.
+    You can also call 1-800-427-7623 for California highway conditions.</p>
+</div>
+</body>
+</html>

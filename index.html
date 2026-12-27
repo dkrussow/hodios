@@ -62,6 +62,35 @@
   </form>
 </div>
 
+<div class="tour" id="al" hidden role="dialog" aria-modal="true" aria-labelledby="al-title">
+  <form class="tour-card fb-card al-card" id="al-form">
+    <div class="tour-body">
+      <h2 id="al-title">I-80 is closed</h2>
+      <ul id="al-where"></ul>
+      <fieldset class="al-dir"><legend>Alert me when it opens for</legend>
+        <label class="chk"><input type="radio" name="al-dir" value="east"> Eastbound (toward Reno)</label>
+        <label class="chk"><input type="radio" name="al-dir" value="west"> Westbound (toward Sacramento)</label>
+        <label class="chk"><input type="radio" name="al-dir" value="both"> Both directions</label></fieldset>
+      <div id="al-setup" hidden>
+        <h3>One-time setup on this phone</h3>
+        <p>Hodios starts the alarm through your GitHub account, so this phone needs a GitHub key. It's kept only on this phone and can only start and stop the alarm.</p>
+        <ol>
+          <li>Tap <a id="al-keylink" target="_blank" rel="noopener">Make a key on GitHub</a> and sign in. The name and permission are already filled in.</li>
+          <li>Under <b>Repository access</b>, choose <b>Only select repositories</b> and pick <b>hodios</b>.</li>
+          <li>Scroll down, tap <b>Generate token</b>, then <b>Copy</b>.</li>
+          <li>Come back here and paste it below.</li>
+        </ol>
+        <label for="al-key">GitHub key</label>
+        <input id="al-key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
+      </div>
+      <p id="al-msg" class="note" role="status"></p>
+      <div id="al-runs" hidden><h3>Alarms running now</h3><ul id="al-list"></ul></div>
+      <p class="note"><a href="alarm-help.html" target="_blank" rel="noopener">Set up a phone to hear the alarm (Android or iPhone)</a> · <button type="button" class="linkbtn" id="al-test">Send a test alarm</button></p>
+    </div>
+    <div class="tour-nav"><button type="button" class="btn ghost sm" id="al-close">Not now</button><button type="submit" class="btn sm" id="al-go">Alert me when the freeway is open</button></div>
+  </form>
+</div>
+
 <div class="wrap">
   <header class="hero">
     <svg class="hero-sky" viewBox="0 0 1000 300" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
@@ -86,6 +115,8 @@
   </header>
 
   <form class="panel plan" id="plan-form">
+    <div class="i80row"><label class="check"><input type="checkbox" id="i80chk"> Check if I-80 is open right now</label>
+      <p class="note i80res" id="i80-res" role="status" aria-live="polite" hidden></p></div>
     <div class="vehrow">
       <label>Vehicle<select id="vehicle">
         <option value="tacoma">4WD high clearance (e.g. Toyota truck)</option><option value="low">2WD or low clearance (may need snow chains)</option><option value="tesla">Electric car</option></select></label>
@@ -241,6 +272,7 @@
 <script src="js/explore.js"></script>
 <script src="js/tour.js"></script>
 <script src="js/feedback.js"></script>
+<script src="js/alarm.js"></script>
 <script src="js/theme.js"></script>
 <script>if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>

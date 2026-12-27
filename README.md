@@ -50,7 +50,12 @@ controls, truck screening and trailer turn-arounds (TTA) still in force. Code: `
    Disturb**. Keep the ring volume up. Android battery settings: set ntfy to Unrestricted.
 4. Arm it once with **Just send a test alarm** ticked to hear it.
 
-**Arming it:** Actions tab > Reopen alarm > Run workflow (works in a phone browser). Pick the highway, your direction,
+**From Hodios (easiest):** tick **Check if I-80 is open right now** at the top of the trip page. If Caltrans shows
+I-80 closed, a pop-up offers **Alert me when the freeway is open** and lists alarms already running, with Stop. The
+first time, it asks for a GitHub key (a fine-grained token limited to this repository's Actions), kept only in that
+phone's browser. Family members only need ntfy: see `alarm-help.html` (Android and iPhone steps, silencing).
+
+**Arming it from GitHub:** Actions tab > Reopen alarm > Run workflow (works in a phone browser). Pick the highway, your direction,
 optionally places or counties to limit it to (e.g. `Placer, Nevada, Truckee`, so a closure elsewhere on the same highway
 doesn't hold back the alarm), and Run. You get an "is watching" message right away. Arming the same highway and direction
 again replaces the earlier watch; Cancel run stops it.
