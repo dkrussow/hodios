@@ -142,7 +142,7 @@ function simulate(m, t0){
   const hours = (t - t0)/H3;
   score += hours*0.6 + nightMi*0.01 + parts.grade;   // night alone is advisory only, never a reason to wait; grade is the same at every hour
   parts.time = hours*0.6 + nightMi*0.01;
-  const worst = Math.max(...out.map(r => r.cl));
+  const worst = Math.max(...out.map((r, i) => Math.max(r.cl, m.bins[i].gl)));   // grade counts toward the worst stretch
   return {t0, arrive:t, hours, bins:out, score: nodata ? Infinity : score, worst, nodata, nightMi, parts};
 }
 

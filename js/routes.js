@@ -76,11 +76,11 @@ async function buildOptions(ctx, t0, say){
    distinct reasonable route as the second option even if it has red. */
 async function findClear(opts, ctx, t0, say, needAlt = false){
   watchAdds(opts, ctx);
-  const red = o => redMiles(optionModel(o, ctx.vk), simulate(optionModel(o, ctx.vk), t0));
-  if (!needAlt && opts.some(o => red(o) < 0.5)) return null;
+  const mo = o => optionModel(o, ctx.vk, ctx.veh || VEH[ctx.vk]), red = o => redMiles(mo(o), simulate(mo(o), t0));
+  if (!needAlt) { const c = opts.find(o => red(o) < 0.5); if (c) return c; }   // a route already shown is clear: that one
   // red places already known: gateways near them are skipped, routes that pass near them are tried last
   const hot = [];
-  for (const o of opts) { const m = optionModel(o, ctx.vk), sm = simulate(m, t0); m.bins.forEach((b, i) => { if (sm.bins[i].cl >= 3) hot.push(b.P); }); }
+  for (const o of opts) { const m = mo(o), sm = simulate(m, t0); m.bins.forEach((b, i) => { if (sm.bins[i].cl >= 3) hot.push(b.P); }); }
   const hotS = hot.filter((_, i) => i % 3 === 0);
   const D = hav([ctx.from.lat, ctx.from.lon], [ctx.to.lat, ctx.to.lon]);
   const f = [ctx.from.lat, ctx.from.lon], t = [ctx.to.lat, ctx.to.lon], g = x => [x.lat, x.lon];
