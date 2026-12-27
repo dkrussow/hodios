@@ -95,6 +95,7 @@ function setCursor(mile, from){
   const wt = windTxt(r); if (wt) lines.push(wt);
   if (r.alerts && r.alerts.length) lines.push("NWS: " + uniq(r.alerts).join(", "));
   if (b.sv) lines.push(supportTxt(b, mile));
+  if (b.cv != null) lines.push(cellTxt(b));
   const lv = Math.max(r.cl, b.gl), why = tidy(r.why || []).filter(x => !/^NWS/.test(x));
   lines.push(`<span class="lv l${r.nodata ? -1 : lv}">${r.nodata ? "No data" : LEVEL[lv]}</span> ${why.join("; ")}`);
   tip.innerHTML = lines.map(x => `<div>${x}</div>`).join(""); tip.hidden = false;
@@ -157,7 +158,15 @@ function openDetail(mk){
       <li>Whole route: ${m.sup.per100.toFixed(1)} ${ev ? "fast chargers" : "gas stations"} per 100 mi; sparsest 50 mi has ${m.sup.sparse50}</li>
       <li>Nearest hospital: ${bs.reduce((a, b) => Math.max(a, b.sv.er), 0) === Infinity ? "none within 20 mi of the route" : `up to ${bs.reduce((a, b) => Math.max(a, b.sv.er), 0).toFixed(0)} mi away`}</li>
       ${stops.slice(0, 6).map(p => `<li>${SVC_KIND[p.kind]} at mile ${p.mile.toFixed(0)}: ${p.name}${p.town ? ", " + p.town : ""}</li>`).join("")}
-      <li class="note">From OpenStreetMap; small stations can be missing and remote ones close early. Cell coverage comes later.</li></ul></section>`);
+      <li class="note">From OpenStreetMap; small stations can be missing and remote ones close early. </li></ul></section>`);
+  }
+  if (bs[0].cv != null) {
+    const cg = uniq(bs.map(b => b.cg).filter(Boolean)), who = m.cell.carrier, nd = bs.filter(b => !b.cv).length;
+    h.push(`<section><h3>Cell signal</h3><ul>
+      ${cg.map(g => `<li>${g.len.toFixed(0)} mi with no signal: mile ${g.from.toFixed(0)} to ${g.to.toFixed(0)}</li>`).join("") || "<li>No stretch without signal</li>"}
+      ${nd ? `<li>${nd} mi outside the states we have coverage data for</li>` : ""}
+      <li>Whole route: longest stretch without signal ${m.cell.longest.toFixed(0)} mi</li>
+      <li class="note">${cellNote(who)}</li></ul></section>`);
   }
   h.push(`</div>`);
   // mile by mile
