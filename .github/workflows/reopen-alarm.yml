@@ -31,8 +31,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  # arming the same road and direction again replaces the earlier watch
-  group: reopen-${{ inputs.route }}-${{ inputs.direction }}
+  # arming the same road and direction again replaces the earlier watch; a test alarm never cancels a watch
+  group: reopen-${{ inputs.route }}-${{ inputs.direction }}-${{ inputs.test_alarm }}
   cancel-in-progress: true
 jobs:
   watch:
