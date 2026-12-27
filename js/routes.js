@@ -20,8 +20,16 @@ function overlap(a, b, km = 3){
   return near / Math.max(1, as.length);
 }
 /* Miles of red at departure t0: weather/wind warning at the time you get there, or a red grade for this vehicle. */
-function redMiles(m, sim){
-  let mi = 0; m.bins.forEach((b, i) => { if (sim.bins[i].cl >= 3 || b.gl >= 3) mi += b.to - b.from; }); return mi;
+/* Kinds of warning the route search may ignore (ticked under Find a route with no warnings). */
+const IGNORE_KINDS = [["cell", "Cell signal"], ["gas", "Gas or charger gaps"], ["er", "Distance to a hospital"], ["grade", "Steep grades"], ["wind", "Wind"]];
+/* Level of one mile, leaving out the ignored kinds. Without ignores it is the All risks level. */
+function levelIgnoring(b, r, ign){
+  if (!ign || !ign.size || r.wcl == null) return Math.max(r.cl, b.gl);
+  return Math.max(ign.has("wind") ? r.wxNoWind : r.wcl, ign.has("gas") ? 0 : r.sg, ign.has("er") ? 0 : r.se,
+                  ign.has("cell") ? 0 : r.sc, ign.has("grade") ? 0 : b.gl);
+}
+function redMiles(m, sim, ign){
+  let mi = 0; m.bins.forEach((b, i) => { if (levelIgnoring(b, sim.bins[i], ign) >= 3) mi += b.to - b.from; }); return mi;
 }
 function optionModel(o, vk, veh = VEH[vk]){ const k = vk + (veh.noGrade ? "-ng" : ""); return o.models[k] || (o.models[k] = buildModel(o.route, o.wx, veh)); }
 
@@ -76,11 +84,11 @@ async function buildOptions(ctx, t0, say){
    distinct reasonable route as the second option even if it has red. */
 async function findClear(opts, ctx, t0, say, needAlt = false){
   watchAdds(opts, ctx);
-  const mo = o => optionModel(o, ctx.vk, ctx.veh || VEH[ctx.vk]), red = o => redMiles(mo(o), simulate(mo(o), t0));
+  const mo = o => optionModel(o, ctx.vk, ctx.veh || VEH[ctx.vk]), red = o => redMiles(mo(o), simulate(mo(o), t0), ctx.ign);
   if (!needAlt) { const c = opts.find(o => red(o) < 0.5); if (c) return c; }   // a route already shown is clear: that one
   // red places already known: gateways near them are skipped, routes that pass near them are tried last
   const hot = [];
-  for (const o of opts) { const m = mo(o), sm = simulate(m, t0); m.bins.forEach((b, i) => { if (sm.bins[i].cl >= 3) hot.push(b.P); }); }
+  for (const o of opts) { const m = mo(o), sm = simulate(m, t0); m.bins.forEach((b, i) => { if (levelIgnoring(b, sm.bins[i], ctx.ign) >= 3) hot.push(b.P); }); }
   const hotS = hot.filter((_, i) => i % 3 === 0);
   const D = hav([ctx.from.lat, ctx.from.lon], [ctx.to.lat, ctx.to.lon]);
   const f = [ctx.from.lat, ctx.from.lon], t = [ctx.to.lat, ctx.to.lon], g = x => [x.lat, x.lon];

@@ -139,3 +139,7 @@ canvas#profile{touch-action:pan-y}
 .fb-card textarea,.fb-card input:not([type=checkbox]){width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px}
 .fb-card #fb-msg{margin-top:10px;min-height:1.2em}
 .fb-card label.chk input{width:auto;flex:none;margin:0}
+.ignore{border:0;padding:0;margin:10px 0 0;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.9rem}
+.ignore legend{padding:0;margin-bottom:4px;color:var(--muted);font-size:.85rem}
+.ignore .check{display:flex;gap:6px;align-items:center}
+.ignore .check input{width:auto;margin:0}
