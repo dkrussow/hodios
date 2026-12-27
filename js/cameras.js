@@ -2,12 +2,13 @@
    California: Caltrans CWWP2 camera lists (no key, CORS open): a still that updates about every minute, and a live
    video stream for most cameras. Washington: WSDOT Highway Cameras (JSONP, same access code as the alerts).
    Oregon: TripCheck camera list, copied by the GitHub job to the oregon-data branch (TripCheck can't be read from
-   a browser). Only cameras within half a mile of the route are kept. */
+   a browser); Utah cameras the same way from UDOT. Only cameras within half a mile of the route are kept. */
 "use strict";
 const CAM_NEAR_MI = 0.5;
 const CAM_STATES = {
   CA: p => p[0] > 32.5 && p[0] < 42 && p[1] < -114.1 && p[1] < (p[0] >= 39 ? -120 : -120 + (39 - p[0])*1.35),
   WA: p => p[0] > 45.6 && p[0] < 49.1 && p[1] > -124.9 && p[1] < -116.9,
+  UT: p => p[0] > 37 && p[0] < 42 && p[1] > -114.06 && p[1] < -109.04,
   OR: p => p[0] > 41.99 && p[0] < 46.3 && p[1] > -124.6 && p[1] < -116.45,
 };
 
@@ -25,16 +26,17 @@ async function camsWA(){
     src:"WSDOT", name:c.Title, lat:c.DisplayLatitude || c.CameraLocation.Latitude, lon:c.DisplayLongitude || c.CameraLocation.Longitude,
     route:c.CameraLocation.RoadName || "", img:c.ImageURL, video:"", place:""}));
 }
-async function camsOR(){
-  const r = await fetch(OREGON_URL.replace("oregon.json", "oregon-cams.json"), {cache:"no-cache"});
-  if (!r.ok) throw new Error("Oregon cameras " + r.status);
-  return (await r.json()).cams.map(c => ({src:"TripCheck", ...c, video:"", place:""}));
+async function camsCopied(file, src){
+  const r = await fetch(OREGON_URL.replace("oregon.json", file), {cache:"no-cache"});
+  if (!r.ok) throw new Error(`${src} cameras ${r.status}`);
+  return (await r.json()).cams.map(c => ({src, ...c, video:"", place:""}));
 }
+const camsOR = () => camsCopied("oregon-cams.json", "TripCheck"), camsUT = () => camsCopied("utah-cams.json", "UDOT");
 
 /* Cameras near the route, each with its route mile. */
 async function fetchCameras(route){
   const P = route.P, has = k => P.some((p, i) => !(i % 40) && CAM_STATES[k](p));
-  const want = [has("CA") && camsCA(), has("WA") && camsWA(), has("OR") && camsOR()].filter(Boolean)
+  const want = [has("CA") && camsCA(), has("WA") && camsWA(), has("OR") && camsOR(), has("UT") && camsUT()].filter(Boolean)
     .map(p => p.catch(e => { console.warn("cameras", e); return []; }));
   const all = (await Promise.all(want)).flat().filter(c => isFinite(c.lat) && isFinite(c.lon) && c.img);
   // nearest route sample: a coarse pass every ~0.5 mi, then refine

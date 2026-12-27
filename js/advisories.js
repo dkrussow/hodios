@@ -5,7 +5,8 @@
    a road or pass closed while you'd be there = Warning, other high-priority alerts = Caution, lane work = Minor.
    Oregon: ODOT TripCheck incidents, copied every 15 minutes by a GitHub job (.github/workflows/oregon.yml) to the
    oregon-data branch, because TripCheck can't be read from a browser. Closures = Warning, 20 min to 2 h delays = Caution.
-   CHP incidents are not readable from a browser (no CORS), so they are left out. */
+   Utah: UDOT Traffic events, copied by the same job (no CORS, ten calls a minute per key): full closures = Warning,
+   major or moderate incidents = Caution, other work = Minor. CHP incidents are not readable from a browser, so they are left out. */
 "use strict";
 const CWWP = "https://cwwp2.dot.ca.gov/data";
 const CC_HOURS = 6;   // a chain control reported now is assumed to hold for the next 6 hours, then the forecast decides
@@ -27,11 +28,13 @@ function jsonp(url, ms = 20000){
 const wsDate = x => { const m = /Date\((-?\d+)/.exec(x || ""); return m ? +m[1] : null; };
 const WS_DIR = {N:"North", S:"South", E:"East", W:"West"};
 const OREGON_URL = "https://raw.githubusercontent.com/dkrussow/hodios/oregon-data/oregon.json";
-async function fetchOregon(){
-  const r = await fetch(OREGON_URL, {cache:"no-cache"}); if (!r.ok) throw new Error("Oregon data " + r.status);
+/* Oregon (TripCheck) and Utah (UDOT) items, copied by the GitHub job; each reason says how fresh the copy is. */
+async function fetchCopied(file, who){
+  const r = await fetch(OREGON_URL.replace("oregon.json", file), {cache:"no-cache"}); if (!r.ok) throw new Error(`${who} data ${r.status}`);
   const j = await r.json(), age = Date.now() - j.fetchedAt, asOf = fmtT(j.fetchedAt, false);
-  return j.closures.map(c => ({...c, end:c.end ?? Infinity, text:`${c.text} (TripCheck, as of ${asOf}${age > 2*H3 ? ", may be out of date" : ""})`}));
+  return j.closures.map(c => ({...c, end:c.end ?? Infinity, text:`${c.text} (${who}, as of ${asOf}${age > 2*H3 ? ", may be out of date" : ""})`}));
 }
+const fetchOregon = () => fetchCopied("oregon.json", "TripCheck"), fetchUtah = () => fetchCopied("utah.json", "UDOT");
 /* WSDOT highway alerts in the same shape as Caltrans closures. */
 async function fetchWSDOT(){
   const d = await jsonp(`https://wsdot.wa.gov/Traffic/api/HighwayAlerts/HighwayAlertsREST.svc/GetAlertsAsJson?AccessCode=${WSDOT_KEY}`);
@@ -60,10 +63,12 @@ async function fetchAdvisories(route){
     const nvEdge = la >= 39 ? -120 : -120 + (39 - la)*1.35;       // the California-Nevada line, roughly
     return lo < nvEdge; });
   const inWA = route.P.some((p, i) => !(i % 40) && p[0] > 45.6 && p[0] < 49.1 && p[1] > -124.9 && p[1] < -116.9);
+  const inUT = route.P.some((p, i) => !(i % 40) && p[0] > 37 && p[0] < 42 && p[1] > -114.06 && p[1] < -109.04);
   const inOR = route.P.some((p, i) => !(i % 40) && p[0] > 41.99 && p[0] < 46.3 && p[1] > -124.6 && p[1] < -116.45);
   const wa = Promise.all([inWA ? fetchWSDOT().catch(e => { console.warn("WSDOT", e); return []; }) : [],
-                          inOR ? fetchOregon().catch(e => { console.warn("Oregon", e); return []; }) : []]).then(a => a.flat());
-  const others = [inWA && "WA", inOR && "OR"].filter(Boolean);
+                          inOR ? fetchOregon().catch(e => { console.warn("Oregon", e); return []; }) : [],
+                          inUT ? fetchUtah().catch(e => { console.warn("Utah", e); return []; }) : []]).then(a => a.flat());
+  const others = [inWA && "WA", inOR && "OR", inUT && "UT"].filter(Boolean);
   if (!inCA) return {closures:await wa, chains:[], fetchedAt:Date.now(), states:others};
   const ds = Array.from({length:12}, (_, i) => i + 1), pad = n => String(n).padStart(2, "0");
   const get = async u => { try { const r = await fetch(u); return r.ok ? (await r.json()).data || [] : []; } catch (e) { return []; } };
