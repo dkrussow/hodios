@@ -86,7 +86,7 @@ function renderOpts(){
     const b = document.createElement("button"); b.type = "button"; b.className = "opt-card l" + lv; b.setAttribute("aria-pressed", k === S.sel);
     b.innerHTML = "<b></b><span class=a></span><span class=c></span>";
     b.querySelector("b").textContent = `Route ${k+1} · ${o.label}`;
-    b.querySelector(".a").textContent = `${o.route.miles.toFixed(0)} mi · ${fmtDur(sim.hours)} · ${o.route.roads.slice(0, 4).join(", ")}`;
+    b.querySelector(".a").textContent = `${o.route.miles.toFixed(0)} mi · ${fmtDur(sim.hours)}${typeof fuelTxt === "function" ? fuelTxt(o.route) : ""} · ${o.route.roads.slice(0, 4).join(", ")}`;
     b.querySelector(".c").textContent = (rm > 0.5 ? `${LEVEL[3]}: ${rm.toFixed(0)} mi of red at this departure` : `${LEVEL[Math.max(0, lv)]} at this departure`) +
       (lv >= 2 ? ". Why: " + routeWhy(m, sim).join("; ") : "") + (o.route.svc ? "" : " (gas and help still loading)");
     b.onclick = () => selectOption(k); return b; }));
@@ -157,7 +157,8 @@ function renderAll(){
   $("#route-sum").textContent = `${route.miles.toFixed(0)} mi · ${route.roads.slice(0, 5).join(" → ")}`;
   $("#sources").textContent = `Forecast and warnings: National Weather Service, fetched ${fmtT(S.wx.fetchedAt)}. Reopen the page to refresh. ` +
     `Road closures and chain controls: Caltrans (California only for now). Elevation: USGS 3DEP. Routing, map, gas stations, chargers and hospitals: © OpenStreetMap contributors via Valhalla and Overpass (small rural stations may be missing; call ahead). Travel times assume no stops.`;
-  $("#gmaps").href = gmapsLink();
+  if (typeof renderNav === "function") renderNav();
+  if (typeof renderFamily === "function" && !$("#fampanel").hidden) renderFamily();
   if (!$("#driver").hidden) renderDriver();
 }
 function pick(t0){
@@ -194,14 +195,7 @@ $("#best").addEventListener("click", () => {
   S.best = b; pick(b.t0);
 });
 
-/* ---------- Google Maps link: anchor points hold Google on this route ---------- */
-function gmapsLink(){
-  const {route} = S, P = route.P, n = P.length;
-  const p = new URLSearchParams({api:"1", destination:`${route.to.lat.toFixed(5)},${route.to.lon.toFixed(5)}`, travelmode:"driving"});
-  if (!route.from.here) p.set("origin", `${route.from.lat.toFixed(5)},${route.from.lon.toFixed(5)}`);
-  p.set("waypoints", [.25, .5, .75].map(f => P[Math.floor(n*f)]).map(a => `${a[0].toFixed(5)},${a[1].toFixed(5)}`).join("|"));
-  return "https://www.google.com/maps/dir/?" + p;
-}
+/* Google Maps, Apple Maps and GPX links: js/trip.js */
 
 /* ---------- share: link + short briefing, by text, WhatsApp or email ---------- */
 function shareURL(){
@@ -232,6 +226,7 @@ function renderDriver(){
   else if (Q.get("atmile")) k = Math.min(m.bins.length-1, +Q.get("atmile"));
   const t = Date.now() > sim.t0 && !Q.get("atmile") ? Date.now() : sim.bins[k].t;
   const live = simulate(m, t - (sim.bins[k].t - sim.t0));   // same plan, shifted to now
+  S.dk = k; S.live = live;
   // stretches over the next 2 hours; runs shorter than 3 miles fold into the next one so the list stays short
   const raw = [];
   for (let i = k; i < m.bins.length && live.bins[i].t - live.bins[k].t < 2*H3; i++) {
