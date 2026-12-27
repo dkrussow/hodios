@@ -6,9 +6,18 @@ const M_PER_MI = 1609.344, FT = 3.28084;
 function decode6(s){const o=[];let i=0,la=0,lo=0;while(i<s.length){for(const w of[0,1]){let sh=0,r=0,b;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);const d=r&1?~(r>>1):r>>1;if(w)lo+=d;else la+=d}o.push([la/1e6,lo/1e6])}return o}
 function hav(a,b){const R=6371008.8,r=Math.PI/180,dp=(b[0]-a[0])*r,dl=(b[1]-a[1])*r;const h=Math.sin(dp/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dl/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 /* fetch with retries: a dropped connection or a busy server (429, 5xx) gets up to 3 more tries */
+/* Names and texts from outside feeds (OpenStreetMap, NIFC, DOT feeds) go into map tooltips as HTML: drop angle brackets. */
+const noTags = s => s == null ? s : String(s).replace(/[<>]/g, "");
+/* fetch that gives up after `ms` (a service that never answers would otherwise hold the plan at "75%" for good). */
+async function fetchTimed(url, opts = {}, ms = 45000){
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms);
+  try { return await fetch(url, {...opts, signal:opts.signal || ac.signal}); }
+  catch (e) { if (ac.signal.aborted) throw new Error(`${new URL(url).hostname} didn't answer in ${ms/1000} s`); throw e; }
+  finally { clearTimeout(tm); }
+}
 async function fetchRetry(url, opts = {}, tries = 4){
   for (let k = 0; ; k++) {
-    try { const r = await fetch(url, opts); if ((r.status === 429 || r.status >= 500) && k < tries-1) throw new Error("HTTP " + r.status); return r; }
+    try { const r = await fetchTimed(url, opts); if ((r.status === 429 || r.status >= 500) && k < tries-1) throw new Error("HTTP " + r.status); return r; }
     catch (e) { if (k >= tries-1) throw e; await new Promise(ok => setTimeout(ok, 1200*(k+1))); }
   }
 }
@@ -17,19 +26,26 @@ async function postJSON(url, body){const r=await fetchRetry(url,{method:"POST",h
 async function geocode(q){
   const m = q.trim().match(/^(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)$/);
   if (m) return {lat:+m[1], lon:+m[3], name:q};
-  const ck = "geo:" + q.trim().toLowerCase(), hit = store.get(ck, null);   // places looked up once are kept on the device
+  const ck = "geo2:" + q.trim().toLowerCase(), hit = store.get(ck, null);   // places looked up once are kept on the device ("geo2": older answers could be a county centre)
   if (hit) return hit;
-  // Nominatim first (with retries); if it stays busy, Photon (also OpenStreetMap data) as a backup
+  // Nominatim first (with retries); if it stays busy, Photon (also OpenStreetMap data) as a backup.
+  // Several answers are read and a town or city wins over a county or region of the same name ("Walla Walla, WA"
+  // is also a county, whose centre is 13 mi out on farm roads). The western states are preferred, not required.
+  const WEST = [-125, 49.5, -102, 31];
+  const AREA = /^(county|state|region|country)$/;
   let out = null, reached = false;
   try {
-    const u = "https://nominatim.openstreetmap.org/search?" + new URLSearchParams({q, format:"json", limit:1, countrycodes:"us"});
+    const u = "https://nominatim.openstreetmap.org/search?" + new URLSearchParams({q, format:"jsonv2", limit:6, countrycodes:"us", viewbox:WEST.join(",")});
     const r = await (await fetchRetry(u, {}, 3)).json(); reached = true;
-    if (r.length) out = {lat:+r[0].lat, lon:+r[0].lon, name:r[0].display_name.split(",").slice(0,2).join(",")};
+    const best = r.find(x => !AREA.test(x.addresstype || "")) || r[0];
+    if (best) out = {lat:+best.lat, lon:+best.lon, name:best.display_name.split(",").slice(0,2).join(","), full:best.display_name};
   } catch (e) {}
   if (!out) try {
-    const u = "https://photon.komoot.io/api/?" + new URLSearchParams({q, limit:1, lat:40, lon:-117});
-    const f = ((await (await fetchRetry(u, {}, 2)).json()).features || [])[0]; reached = true;
-    if (f) out = {lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], name:[f.properties.name, f.properties.state].filter(Boolean).join(", ")};
+    const u = "https://photon.komoot.io/api/?" + new URLSearchParams({q, limit:6, lat:40, lon:-117});
+    const fs = ((await (await fetchRetry(u, {}, 2)).json()).features || []).filter(f => f.properties.countrycode === "US"); reached = true;
+    const f = fs.find(f => !AREA.test(f.properties.type || "")) || fs[0];
+    if (f) out = {lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0], name:[f.properties.name, f.properties.state].filter(Boolean).join(", "),
+                  full:[f.properties.name, f.properties.county, f.properties.state].filter(Boolean).join(", ")};
   } catch (e) {}
   if (!out && !reached) throw new Error("The place search didn't answer after several tries. Check the connection and press Plan again, or type coordinates like 39.10,-120.95.");
   if (!out) throw new Error(`Couldn't find "${q}". Try adding the state, like "Truckee, CA".`);

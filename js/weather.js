@@ -9,9 +9,9 @@ async function nwsJSON(url, tries = 4){
   let last;
   for (let i = 0; i < tries; i++) {
     try {
-      const r = await fetch(url, {headers:{Accept:"application/geo+json"}});
+      const r = await fetchTimed(url, {headers:{Accept:"application/geo+json"}}, 30000);
       if (r.ok) return await r.json();
-      last = new Error(`NWS ${r.status} for ${url}`);
+      last = new Error(`The National Weather Service didn't answer (error ${r.status}). Try Plan again in a few minutes.`);
       if (r.status === 404) break;
     } catch (e) { last = e; }
     await new Promise(ok => setTimeout(ok, 800 * 2 ** i));
@@ -117,7 +117,7 @@ async function fetchWeather(route, onProgress = () => {}){
   const alerts = al.features.map(f => f.properties)
     .filter(a => (a.geocode && a.geocode.UGC || []).some(z => zones.has(z)))
     .map(a => ({event:a.event, severity:a.severity, headline:a.headline, onset:Date.parse(a.onset||a.effective),
-                ends:Date.parse(a.ends||a.expires), ugc:a.geocode.UGC.filter(z => zones.has(z)), url:a["@id"]}));
+                ends:a.ends ? Date.parse(a.ends) : Math.max(Date.parse(a.expires), Date.parse(a.onset||a.effective) + 12*3600e3), /* no end given: expiry is only when NWS reissues it */ ugc:a.geocode.UGC.filter(z => zones.has(z)), url:a["@id"]}));
   onProgress("Checking avalanche centers…");
   const avy = await avalancheZones(route);
   return {fetchedAt: Date.now(), pts, grids, alerts, avy, source:"National Weather Service api.weather.gov"};

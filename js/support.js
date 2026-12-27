@@ -75,8 +75,8 @@ async function fetchServicesNow(route, say){
     for (const i of coarse) { const dd = hav(p, P[i]); if (dd < bd) { bd = dd; bi = i; } }
     for (let i = Math.max(0, bi-30); i < Math.min(n, bi+30); i++) { const dd = hav(p, P[i]); if (dd < bd) { bd = dd; bi = i; } }
     if (bd/M_PER_MI > (kind === "er" ? 20 : 2.5)) continue;
-    pois.push({kind, name:t.name || t.brand || SVC_KIND[kind], brand:t.brand || "", lat, lon, mile:d[bi]/M_PER_MI, off:bd/M_PER_MI,
-               hours:t.opening_hours || "", town:t["addr:city"] || ""});
+    pois.push({kind, name:noTags(t.name || t.brand || SVC_KIND[kind]), brand:noTags(t.brand || ""), lat, lon, mile:d[bi]/M_PER_MI, off:bd/M_PER_MI,
+               hours:noTags(t.opening_hours || ""), town:noTags(t["addr:city"] || "")});
   }
   pois.sort((a, b) => a.mile - b.mile);
   return {pois, fetchedAt:Date.now()};

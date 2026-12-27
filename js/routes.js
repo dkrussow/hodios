@@ -26,7 +26,7 @@ const IGNORE_KINDS = [["cell", "Cell signal"], ["gas", "Gas or charger gaps"], [
 function levelIgnoring(b, r, ign){
   if (!ign || !ign.size || r.wcl == null) return Math.max(r.cl, b.gl);
   return Math.max(ign.has("wind") ? r.wxNoWind : r.wcl, ign.has("gas") ? 0 : r.sg, ign.has("er") ? 0 : r.se,
-                  ign.has("cell") ? 0 : r.sc, ign.has("grade") ? 0 : b.gl);
+                  ign.has("cell") ? 0 : r.sc, b.never ? 3 : ign.has("grade") ? 0 : b.gl);
 }
 function redMiles(m, sim, ign){
   let mi = 0; m.bins.forEach((b, i) => { if (levelIgnoring(b, sim.bins[i], ign) >= 3) mi += b.to - b.from; }); return mi;
