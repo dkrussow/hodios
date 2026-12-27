@@ -44,13 +44,29 @@
   </div>
 </div>
 
+<div class="tour" id="fb" hidden role="dialog" aria-modal="true" aria-labelledby="fb-title">
+  <form class="tour-card fb-card" id="fb-form">
+    <div class="tour-body">
+      <h2 id="fb-title">Send feedback</h2>
+      <p>Bugs, confusing spots, ideas: anything that would make Hodios better. It goes straight to the app's owner.</p>
+      <label for="fb-text">Comments</label>
+      <textarea id="fb-text" rows="5" required maxlength="4000"></textarea>
+      <label for="fb-who">Name and email (optional, if you'd like a reply)</label>
+      <input id="fb-who" maxlength="200" autocomplete="email">
+      <label class="chk"><input type="checkbox" id="fb-trip" checked> Include the trip I'm looking at</label>
+      <p id="fb-msg" class="note" role="status"></p>
+    </div>
+    <div class="tour-nav"><button type="button" class="btn ghost sm" id="fb-cancel">Close</button><button type="submit" class="btn sm" id="fb-send">Send feedback</button></div>
+  </form>
+</div>
+
 <div class="wrap">
   <header class="hero">
     <div class="hero-in">
       <img src="icons/icon.svg" alt="" width="56" height="56">
       <div>
         <h1 class="wordmark">Hodios</h1>
-        <p class="tagline">God of the road. Weather, grades, gas and help along your route, at the hour you reach each mile. <button type="button" class="linkbtn" id="tour-open">How it works</button></p>
+        <p class="tagline">God of the road. Weather, grades, gas and help along your route, at the hour you reach each mile. <button type="button" class="linkbtn" id="tour-open">How it works</button> <button type="button" class="linkbtn" id="fb-open">Send feedback</button></p>
       </div>
     </div>
   </header>
@@ -169,6 +185,7 @@
 <script src="js/app.js"></script>
 <script src="js/explore.js"></script>
 <script src="js/tour.js"></script>
+<script src="js/feedback.js"></script>
 <script>if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>
 </html>
