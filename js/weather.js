@@ -69,7 +69,9 @@ function wxSampleIdx(route, everyMi = 10){
 
 async function pool(items, size, fn){
   const out = new Array(items.length); let k = 0;
-  await Promise.all(Array.from({length:size}, async () => { while (k < items.length) { const i = k++; out[i] = await fn(items[i], i); } }));
+  // one failure (or a cancelled plan) stops the other workers from starting new items
+  await Promise.all(Array.from({length:size}, async () => { while (k < items.length) { const i = k++;
+    try { out[i] = await fn(items[i], i); } catch (e) { k = items.length; throw e; } } }));
   return out;
 }
 

@@ -185,7 +185,7 @@ $("#ignore").insertAdjacentHTML("beforeend", IGNORE_KINDS.map(([k, t]) => `<labe
 $("#ignore").addEventListener("change", e => { e.target.checked ? IGN.add(e.target.value) : IGN.delete(e.target.value); store.set("ignore", [...IGN]); });
 $("#reselect").addEventListener("click", async () => {
   if (!S.ctx) { $("#plan-form").scrollIntoView({behavior:"smooth"}); return; }
-  $("#reselect").disabled = true; S.ctx.vk = vehKey(); S.ctx.veh = vehNow(); S.ctx.ign = new Set(IGN);
+  $("#reselect").disabled = true; S.ctx.cancel = false; S.ctx.vk = vehKey(); S.ctx.veh = vehNow(); S.ctx.ign = new Set(IGN);
   const ignTxt = IGN.size ? ` (ignoring ${IGNORE_KINDS.filter(([k]) => IGN.has(k)).map(([, t]) => t.toLowerCase()).join(", ")})` : "";
   try { const o = await findClear(S.opts, S.ctx, S.sim.t0, m => status(m));
     const k = o ? S.opts.indexOf(o) : -1;
@@ -262,16 +262,31 @@ function renderDriver(){
       : `Next ${m.veh.ev ? "fast charger" : "gas"}: ${nx.name}${nx.town ? ", " + nx.town : ""} in ${Math.max(0, nx.mile - m.bins[k].from).toFixed(0)} mi` +
         (after && after.len > m.sup.lim[0] ? `. After it, none for ${after.len.toFixed(0)} mi.` : "");
     const d = document.createElement("div"); d.className = "row"; const lv = after ? lvOf(after.len, m.sup.lim) : 0;
-    d.innerHTML = `<i style="background:${colOf(Math.max(lv, sv ? sv.lg : 0))}"></i><span></span><b></b>`; d.querySelector("span").textContent = msg;
+    d.innerHTML = `<i style="background:${colOf(Math.max(lv, sv ? sv.lg : 0))}"></i><span></span><b></b>`; d.querySelector("span").textContent = (m.veh.ev ? "🔌 " : "⛽ ") + msg;
+    if (nx && nx.lat != null && typeof goToButton === "function") d.querySelector("b").replaceWith(goToButton(nx));
     $("#d-ahead").prepend(d);
   }
-  if (typeof nextStopsRow === "function") { const t = nextStopsRow(route, m.bins[k].from);
-    if (t) { const d = document.createElement("div"); d.className = "row"; d.innerHTML = `<i style="background:transparent"></i><span></span><b></b>`; d.querySelector("span").textContent = t; $("#d-ahead").append(d); } }
+  if (typeof renderStops === "function") renderStops(route, m.bins[k].from);
   const cv = $("#d-prof"), sub = {...route};
   drawProfile(cv, route, m, live, "combined", "fill", [], m.bins[k].from);
 }
+/* Keep the screen on in driver mode (Screen Wake Lock: Chrome and Android, Safari on iOS 16.4+). On by default; the
+   choice is kept on the device. The browser drops the lock when the page is hidden, so it is taken again on return. */
+let wakeLock = null;
+async function setWake(){
+  const want = !$("#driver").hidden && $("#d-wake").checked, note = $("#d-wake-note");
+  if (!("wakeLock" in navigator)) { note.textContent = want ? "(not supported here: turn off Auto-Lock in phone settings)" : ""; return; }
+  try {
+    if (want && (!wakeLock || wakeLock.released)) { wakeLock = await navigator.wakeLock.request("screen"); }
+    if (!want && wakeLock) { await wakeLock.release(); wakeLock = null; }
+    note.textContent = "";
+  } catch (e) { note.textContent = "(the phone refused; try again, or turn off Auto-Lock in settings)"; }
+}
+$("#d-wake").checked = store.get("wake", true);
+$("#d-wake").addEventListener("change", () => { store.set("wake", $("#d-wake").checked); setWake(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setWake(); });
 $("#drive").addEventListener("click", () => {
-  $("#driver").hidden = false; renderDriver(); renderAge();
+  $("#driver").hidden = false; renderDriver(); renderAge(); setWake();
   if (navigator.geolocation && !Q.get("atmile")) watch = navigator.geolocation.watchPosition(p => { here = [p.coords.latitude, p.coords.longitude]; renderDriver(); }, () => {}, {enableHighAccuracy:true});
 });
 /* refresh the forecast during a trip; the page suggests it every hour */
@@ -290,7 +305,7 @@ $("#d-ref").addEventListener("click", async () => {
   } catch (e) { $("#d-age").textContent = "Couldn't refresh (no signal?). Try again in a few minutes."; b.textContent = "Refresh forecast"; b.disabled = false; return; }
   b.textContent = "Refresh forecast"; b.disabled = false; renderAge();
 });
-$("#d-exit").addEventListener("click", () => { $("#driver").hidden = true; if (watch != null) navigator.geolocation.clearWatch(watch); });
+$("#d-exit").addEventListener("click", () => { $("#driver").hidden = true; if (watch != null) navigator.geolocation.clearWatch(watch); setWake(); });
 
 /* ---------- place names fill in as you type (Photon, OpenStreetMap data; 3+ letters, after a short pause) ---------- */
 function suggestPlaces(inp, list, multi = false){
@@ -386,17 +401,21 @@ async function planLeg(from, to, vias, dep){
       else { renderOpts(); drawMap(); }
     };
     S.opts = null;
+    const ctx = S.ctx;
     const calc = m => { const n = S.opts ? S.opts.length : 0;
+      if (ctx.cancel) throw Object.assign(new Error("Stopped"), {cancelled:true});
       if (!n) { status(m); progress(m); return; }
       progress(null);
-      status(""); $("#calcbar").hidden = false;
+      status(""); if ($("#calcbar").hidden) $("#calc-stop").disabled = false; $("#calcbar").hidden = false;
       $("#calc-main").textContent = `Route ${n} is ready to use. Calculating alternate route ${n + 1}…`;
       $("#calc-sub").textContent = (n >= 2 ? "Looking for a route with no warnings. This can take a few minutes. " : "") + m; };
     progress("start");
-    try { S.opts = await buildOptions(S.ctx, t0, calc); } finally { $("#calcbar").hidden = true; progress(null); }
+    try { S.opts = await buildOptions(ctx, t0, calc); } finally { $("#calcbar").hidden = true; progress(null); }
     console.info("hodios-timing all-options", Math.round(performance.now() - tA), "ms", S.opts.map(o => o.label).join(" | "));
-    S.fitted = false; replan(Math.ceil(t0/H3)*H3);
-    status(""); $("#out").hidden = false;
+    if (S.opts.cancelled) { renderOpts(); drawMap();   // keep the driver's place on the slider and map; only the cards change
+      status(`Stopped looking for more routes. ${S.opts.length === 1 ? "Route 1 is" : `Routes 1 to ${S.opts.length} are`} ready to use.`); }
+    else { S.fitted = false; replan(Math.ceil(t0/H3)*H3); status(""); }
+    $("#out").hidden = false;
   } catch (e) { console.error(e); status(e.message || String(e), true); }
   finally { $("#go").disabled = false; renderDays(); }
 }
@@ -479,7 +498,11 @@ function replan(dep){
   $("#out").hidden = false; pick(want);
 }
 $("#plan-form").addEventListener("submit", e => { e.preventDefault(); plan(); });
-$("#sample").addEventListener("click", () => { $("#from").value = "Colfax, CA"; $("#to").value = "Salt Lake City, UT"; $("#vias").value = ""; plan(); });
+/* Stop working out routes 2 and 3: the driver is happy with what is shown. */
+$("#calc-stop").addEventListener("click", () => {
+  if (!S.ctx || S.ctx.cancel) return; S.ctx.cancel = true;
+  $("#calc-main").textContent = "Stopping…"; $("#calc-sub").textContent = ""; $("#calc-stop").disabled = true;
+});
 
 /* Dev hook: save the current route and forecast as a test fixture. */
 window.hodiosSnapshot = () => JSON.stringify({fromQ:$("#from").value, toQ:$("#to").value, route:S.route, wx:S.wx});
