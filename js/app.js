@@ -15,16 +15,18 @@ const status = (msg, err) => { const s = $("#status"); s.textContent = msg; s.cl
 
 function vehKey(){ const v = $("#vehicle").value; return v === "tesla" ? "tesla" : $("#trailer").checked ? "tow" : v === "low" ? "low" : "tacoma"; }
 /* The vehicle as the planner sees it: grades only count when towing or when "Check grades" is ticked. */
-function vehNow(){ return {...VEH[vehKey()], noGrade: !$("#grades").checked}; }
+function vehNow(){ return {...VEH[vehKey()], noGrade: !$("#grades").checked, preset: $("#preset").value}; }
+function saveVeh(){ store.set("veh", {v:$("#vehicle").value, t:$("#trailer").checked, g:$("#grades").checked, p:$("#preset").value}); }
+$("#preset").addEventListener("change", () => { saveVeh(); for (const o of S.opts || []) o.models = {}; replan(S.sim ? S.sim.t0 : null); });
 function syncVehUI(){
   $("#trailer").closest("label").hidden = $("#vehicle").value === "tesla";
   if ($("#vehicle").value === "tesla") $("#trailer").checked = false;
   const g = $("#layers [data-l=grade]"); if (g) g.hidden = !$("#grades").checked;
   if (!$("#grades").checked && S.layer === "grade") { S.layer = "combined"; for (const x of $("#layers").children) x.setAttribute("aria-pressed", x.dataset.l === "combined"); }
 }
-$("#vehicle").addEventListener("change", () => { syncVehUI(); store.set("veh", {v:$("#vehicle").value, t:$("#trailer").checked, g:$("#grades").checked}); replan(); });
-$("#trailer").addEventListener("change", () => { $("#grades").checked = $("#trailer").checked; syncVehUI(); store.set("veh", {v:$("#vehicle").value, t:$("#trailer").checked, g:$("#grades").checked}); replan(); });
-$("#grades").addEventListener("change", () => { syncVehUI(); store.set("veh", {v:$("#vehicle").value, t:$("#trailer").checked, g:$("#grades").checked}); replan(); });
+$("#vehicle").addEventListener("change", () => { syncVehUI(); saveVeh(); replan(); });
+$("#trailer").addEventListener("change", () => { $("#grades").checked = $("#trailer").checked; syncVehUI(); saveVeh(); replan(); });
+$("#grades").addEventListener("change", () => { syncVehUI(); saveVeh(); replan(); });
 
 /* ---------- map ---------- */
 let map, mapLines = [], mapMarks = [];
@@ -39,7 +41,9 @@ function drawMap(){
     l.bindTooltip(`Route ${k+1}: ${o.label}`); l.on("click", () => selectOption(k)); mapLines.push(l); });
   m.bins.forEach((b, i) => {
     const pts = route.P.slice(b.a, b.b+1).filter((_, k) => k % 3 === 0).concat([route.P[b.b]]);
-    mapLines.push(L.polyline(pts, {color:colOf(levelOf(S.layer, b, sim.bins[i])), weight:6, opacity:.9}).addTo(map));
+    const ln = L.polyline(pts, {color:colOf(levelOf(S.layer, b, sim.bins[i])), weight:6, opacity:.9}).addTo(map);
+    ln.on("click", e => L.popup({maxWidth:300}).setLatLng(e.latlng).setContent(whyHTML(i)).openOn(map));
+    mapLines.push(ln);
   });
   for (const h of route.passes) mapMarks.push(L.circleMarker(route.P[h.at], {radius:5, color:"#1d2420", weight:2, fillColor:"#fff", fillOpacity:1})
     .bindTooltip(`${h.p.name} · towing: ${h.p.tow}`).addTo(map));
@@ -63,8 +67,27 @@ function renderOpts(){
     b.innerHTML = "<b></b><span class=a></span><span class=c></span>";
     b.querySelector("b").textContent = `Route ${k+1} · ${o.label}`;
     b.querySelector(".a").textContent = `${o.route.miles.toFixed(0)} mi · ${fmtDur(sim.hours)} · ${o.route.roads.slice(0, 4).join(", ")}`;
-    b.querySelector(".c").textContent = rm > 0.5 ? `${LEVEL[3]}: ${rm.toFixed(0)} mi of red at this departure` : `${LEVEL[Math.max(0, lv)]} at this departure`;
+    b.querySelector(".c").textContent = (rm > 0.5 ? `${LEVEL[3]}: ${rm.toFixed(0)} mi of red at this departure` : `${LEVEL[Math.max(0, lv)]} at this departure`) +
+      (lv >= 2 ? ". Why: " + routeWhy(m, sim).join("; ") : "") + (o.route.svc ? "" : " (gas and help still loading)");
     b.onclick = () => selectOption(k); return b; }));
+}
+/* The main reasons a route is yellow or red at this departure: the worst stretches, one reason each, with the place. */
+function routeWhy(m, sim){
+  const seen = new Set(), out = [];
+  const idx = sim.bins.map((r, i) => i).filter(i => sim.bins[i].cl >= 2 || m.bins[i].gl >= 3).sort((a, b) => Math.max(sim.bins[b].cl, m.bins[b].gl) - Math.max(sim.bins[a].cl, m.bins[a].gl));
+  for (const i of idx) { const r = sim.bins[i], b = m.bins[i];
+    const w = (tidy(r.why || []).find(x => !/stricter limits|^Light |^Heavy rain/.test(x)) || (b.gl >= 3 ? `${Math.abs(b.grade).toFixed(0)}% grade` : "")).replace(/^Support: /, "");
+    const key = w.replace(/\d+/g, "#"); if (!w || seen.has(key)) continue; seen.add(key);
+    out.push(w + (b.wp.place ? ` near ${b.wp.place}` : "")); if (out.length >= 2) break; }
+  return out;
+}
+/* Popup for one mile of the shown route: its level and every reason, weather and support. */
+function whyHTML(i){
+  const b = S.m.bins[i], r = S.sim.bins[i], lv = r.nodata ? -1 : Math.max(r.cl, b.gl), why = tidy(r.why || []).map(w => w.replace(/^Support: /, ""));
+  if (b.gl >= 2) why.push(`${Math.abs(b.grade).toFixed(1)}% grade`);
+  if (b.sv && !why.some(w => /gas|charger|hospital/.test(w))) why.push(supportTxt(b, b.mile).replace(/<[^>]+>/g, ""));
+  return `<b>Mile ${b.mile.toFixed(0)}${b.wp.place ? " near " + b.wp.place : ""}</b> · reached ${fmtT(r.t, false)}<br>` +
+    `<span class="lv l${lv}">${lv < 0 ? "No data" : LEVEL[lv]}</span><ul style="margin:6px 0 0;padding-left:16px">${why.map(w => `<li>${w}</li>`).join("") || "<li>Nothing of note</li>"}</ul>`;
 }
 function selectOption(k){
   const o = S.opts[k]; S.sel = k; S.route = o.route; S.wx = o.wx; S.fitted = true; S.view = null; S.detail = null; S.cursor = null;
@@ -91,13 +114,13 @@ function renderAll(){
     return d; }));
   const bm = S.bars || "hours";
   $("#barnote").innerHTML = "One bar per departure hour for the next 7 days. " + (bm === "risk"
-    ? "<b>Bar height = risk score</b>: miles in Caution and Warning weigh most, plus a little for driving time and darkness. Shorter is safer. "
+    ? "<b>Bar height = risk score</b>, split by cause: driving time, grade, weather and wind, and gas, chargers and help. Miles in Caution and Warning weigh most. Shorter is safer. "
     : "<b>Bar height = driving time</b> (no stops; snow and wind slow you down, so stormy hours run longer). ") +
     "<b>Color = the worst stretch</b> on that trip. Tap a bar to pick that departure.";
   const win = drawStrip($("#win"), S.runs, sim.t0, bm);
   $("#win").onclick = e => pick(win.runAt(e.offsetX).t0);
   $("#win").onmousemove = e => { const r = win.runAt(e.offsetX), tip = $("#wtip");
-    tip.innerHTML = `<div><b>Leave ${fmtT(r.t0)}</b></div><div>${fmtDur(r.hours)} driving, arrive ${fmtT(r.arrive, false)}${isFinite(r.score) ? ` · risk ${Math.round(r.score)}` : ""}</div><div><span class="lv l${r.nodata ? -1 : r.worst}">${r.nodata ? "No data" : LEVEL[r.worst]}</span> worst stretch</div>`;
+    tip.innerHTML = `<div><b>Leave ${fmtT(r.t0)}</b></div><div>${fmtDur(r.hours)} driving, arrive ${fmtT(r.arrive, false)}${isFinite(r.score) ? ` · risk ${Math.round(r.score)}` : ""}</div>${bm === "risk" && r.parts && isFinite(r.score) ? `<div>${RISK_PARTS.map(([k, , n]) => `${n} ${Math.round(r.parts[k])}`).join(", ")}</div>` : ""}<div><span class="lv l${r.nodata ? -1 : r.worst}">${r.nodata ? "No data" : LEVEL[r.worst]}</span> worst stretch</div>`;
     tip.hidden = false; tip.style.left = Math.min(e.offsetX + 12, $("#win").clientWidth - tip.offsetWidth) + "px"; tip.style.top = "0px"; };
   $("#win").onmouseleave = () => $("#wtip").hidden = true;
   const lg = S.layer === "grade"
@@ -162,7 +185,7 @@ function shareURL(){
   const u = new URL(location.href.split("?")[0]);
   u.searchParams.set("from", $("#from").value || `${S.route.from.lat.toFixed(4)},${S.route.from.lon.toFixed(4)}`);
   u.searchParams.set("to", $("#to").value); if ($("#vias").value) u.searchParams.set("via", $("#vias").value);
-  u.searchParams.set("veh", vehKey()); u.searchParams.set("grades", $("#grades").checked ? 1 : 0); u.searchParams.set("dep", S.sim.t0);
+  u.searchParams.set("veh", vehKey()); u.searchParams.set("grades", $("#grades").checked ? 1 : 0); u.searchParams.set("preset", $("#preset").value); u.searchParams.set("dep", S.sim.t0);
   return u.toString();
 }
 $("#share").addEventListener("click", async () => {
@@ -385,12 +408,12 @@ function ensureSvc(o){
   if (!o || o.route.svc || o.route.svcP) return;
   o.route.svcP = fetchServices(o.route).then(svc => {
     o.route.svc = svc; o.models = {};
-    if (S.route === o.route) replan(S.sim ? S.sim.t0 : null);
+    if (S.route === o.route) replan(S.sim ? S.sim.t0 : null); else if (S.sim) renderOpts();
   }).catch(e => { console.warn("services", e); o.route.svcP = null; if (S.route === o.route && S.layer === "support") status("Couldn't load gas stations and chargers. Try again later.", true); });
 }
 function replan(dep){
   if (!S.route) return;
-  ensureSvc(S.opts && S.opts[S.sel]);
+  ensureSvc(S.opts && S.opts[S.sel]); (S.opts || []).forEach(ensureSvc);
   S.m = buildModel(S.route, S.wx, vehNow());
   S.cand = candidates(S.m, S.now);
   if (!S.cand.length) S.cand = [Math.ceil(S.now/H3)*H3];
@@ -408,7 +431,8 @@ window.hodiosSnapshot = () => JSON.stringify({fromQ:$("#from").value, toQ:$("#to
 
 (function boot(){
   if (Q.get("nosticky")) document.querySelector(".depart").style.position = "static";
-  const sv = store.get("veh", null); if (sv) { $("#vehicle").value = sv.v; $("#trailer").checked = sv.t; $("#grades").checked = sv.g; }
+  const sv = store.get("veh", null); if (sv) { $("#vehicle").value = sv.v; $("#trailer").checked = sv.t; $("#grades").checked = sv.g; if (sv.p) $("#preset").value = sv.p; }
+  if (Q.get("preset") && PRESETS[Q.get("preset")]) $("#preset").value = Q.get("preset");
   if (Q.get("veh")) { const v = Q.get("veh"); $("#vehicle").value = v === "tesla" ? "tesla" : v === "low" ? "low" : "tacoma"; $("#trailer").checked = v === "tow"; $("#grades").checked = v === "tow"; }
   if (Q.get("grades")) $("#grades").checked = Q.get("grades") === "1";
   syncVehUI();

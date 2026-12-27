@@ -9,7 +9,7 @@ function setupCanvas(cv){
 }
 function levelOf(layer, bin, r){
   if (layer === "grade") return bin.gl;
-  if (layer === "support") return bin.sl ?? -1;
+  if (layer === "support") return r && r.sl != null ? r.sl : bin.sl ?? -1;
   if (!r || r.nodata) return -1;
   return layer === "weather" ? r.wl : layer === "wind" ? r.wd : r.cl;
 }
@@ -148,6 +148,7 @@ function drawWindow(cv, m, runs, selT0, opts = {}){
   return {rowAt: y => runs[Math.max(0, Math.min(nR-1, Math.floor((y-T)/rh)))]};
 }
 
+const RISK_PARTS = [["time", "#b9c2bd", "driving time"], ["grade", "#9a7a4e", "grade"], ["weather", "#3d7ab8", "weather and wind"], ["support", "#7d5fa8", "gas, chargers, help"]];
 /* One bar per departure hour. Height = driving hours (no stops), color = worst stretch on that trip. */
 function drawStrip(cv, runs, selT0, mode = "hours"){
   const risk = mode === "risk", val = r => risk ? (isFinite(r.score) ? r.score : NaN) : r.hours;
@@ -162,7 +163,12 @@ function drawStrip(cv, runs, selT0, mode = "hours"){
   for (let h = Math.ceil(mn/st)*st; h <= mx; h += st) { c.beginPath(); c.moveTo(L, Y(h)); c.lineTo(W-R, Y(h)); c.stroke(); c.fillText(risk ? String(h) : h + " h", 4, Y(h)+4); }
   runs.forEach((r, i) => {
     const y = isFinite(val(r)) ? Y(val(r)) : T;
-    c.fillStyle = colOf(r.nodata ? -1 : r.worst); c.fillRect(L + i*bw, y, Math.max(1, bw-.6), H-B-y);
+    if (risk && r.parts && isFinite(r.score)) {
+      // stacked: driving time, grade, weather, support; a cap in the worst-stretch color on top
+      let y0 = H-B; for (const [k, col] of RISK_PARTS) { const h = Y(0) - Y(r.parts[k] || 0); if (h <= 0) continue;
+        c.fillStyle = col; c.fillRect(L + i*bw, y0 - h, Math.max(1, bw-.6), h); y0 -= h; }
+      c.fillStyle = colOf(r.worst); c.fillRect(L + i*bw, Math.max(T, y - 4), Math.max(1, bw-.6), 4);
+    } else { c.fillStyle = colOf(r.nodata ? -1 : r.worst); c.fillRect(L + i*bw, y, Math.max(1, bw-.6), H-B-y); }
     const dt = new Date(r.t0);
     if (dt.getHours() === 0) { c.fillStyle = cssv("--muted"); c.fillRect(L + i*bw, T, 1, H-B-T+4);
       c.fillStyle = cssv("--fg"); c.fillText(dt.toLocaleDateString("en-US", {weekday:"short", day:"numeric"}), L + i*bw + 3, H-B+14); }
@@ -173,7 +179,9 @@ function drawStrip(cv, runs, selT0, mode = "hours"){
     const lx = Math.max(L, Math.min(W-R-tw, L + sel*bw + bw/2 - tw/2)), ly = Math.max(0, y - 22);
     c.fillStyle = cssv("--fg"); c.fillRect(lx, ly, tw, 17); c.fillStyle = cssv("--panel") || "#fff"; c.fillText(lab, lx + 5, ly + 13); }
   c.font = `11px ${mono}`; c.fillStyle = cssv("--muted");
-  c.fillText(risk ? "bar height = risk score (taller = riskier) · color = worst stretch · outlined = selected" : "bar height = driving hours, no stops · color = worst stretch · outlined = selected", L, H-3);
+  if (risk) { let x = L; for (const [k, col, name] of RISK_PARTS) { c.fillStyle = col; c.fillRect(x, H-12, 10, 10); c.fillStyle = cssv("--muted"); c.fillText(name, x + 14, H-3); x += c.measureText(name).width + 30; }
+    c.fillText("· top edge = worst stretch", x, H-3); }
+  else c.fillText(risk ? "" : "bar height = driving hours, no stops · color = worst stretch · outlined = selected", L, H-3);
   return {runAt: x => runs[Math.max(0, Math.min(n-1, Math.floor((x-L)/bw)))]};
 }
 

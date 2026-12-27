@@ -42,7 +42,9 @@ async function overpass(q, say){
 }
 
 /* Fetch services in a corridor along the route and place each at its route mile. Returns {pois, fetchedAt}. */
-async function fetchServices(route, say){
+let SVC_Q = Promise.resolve();
+function fetchServices(route, say){ const p = SVC_Q.then(() => fetchServicesNow(route, say)); SVC_Q = p.catch(() => {}); return p; }
+async function fetchServicesNow(route, say){
   const {P, d} = route, n = P.length, step = 2*M_PER_MI, pick = [0];
   for (let i = 1; i < n; i++) if (d[i] - d[pick[pick.length-1]] >= step) pick.push(i);
   if (pick[pick.length-1] !== n-1) pick.push(n-1);
@@ -96,6 +98,17 @@ function countIn(sorted, mile, win, total){
 }
 
 /* Per-bin support: gas or charger gap the bin sits in, distance to the nearest ER, and the level (0, 2, 3). */
+/* Trip presets (proposal, Dec 26). f scales every limit; mult makes them stricter in bad weather or darkness;
+   counts=false shows support but leaves it out of the trip's color, except a gap over 80% of the vehicle's range. */
+const PRESETS = {
+  cautious: {label:"Cautious (new drivers, bad weather)", f:.75, mult:true, counts:true},
+  standard: {label:"Standard", f:1, mult:true, counts:true},
+  self:     {label:"Self-reliant (shown, not scored)", f:1, mult:false, counts:false},
+};
+// stricter limits: weather Caution or worse x0.6, darkness alone x0.8, never below these floors
+const BAD_F = {weather:.6, dark:.8}, BAD_FLOOR = {gas:[45, 70], ev:[70, 110], er:[45, 75]};
+
+/* Per-bin support facts (gap, density, nearest ER) and the level in good daylight for the trip's preset. */
 function applySupport(bins, route, veh){
   const svc = route.svc; if (!svc) return null;
   const total = route.miles, ev = !!veh.ev;
@@ -103,25 +116,37 @@ function applySupport(bins, route, veh){
   const gaps = gapsOf(energy, total);
   const lim = ev ? SUP.ev : [SUP.gas[0], Math.min(SUP.gas[1], veh.range*SUP.rangeFrac)];
   const ers = svc.pois.filter(p => p.kind === "er");
+  const sup = {gaps, lim, ev, range:veh.range, preset:PRESETS[veh.preset] || PRESETS.standard};
   let g = 0;
   for (const b of bins) {
     while (g < gaps.length-1 && gaps[g].to < b.mile) g++;
-    const gap = gaps[g];
     let er = Infinity, erP = null; for (const p of ers) { const x = Math.abs(p.mile - b.mile) + p.off; if (x < er) { er = x; erP = p; } }
-    let lg = lvOf(gap.len, lim), ld = 0, dn = null;
-    const le = lvOf(er, SUP.er), why = [];
-    if (lg) why.push(`${gap.len.toFixed(0)} mi between ${ev ? "fast chargers" : "gas stations"}`);
+    let ld = 0, dn = null;
     if (!ev) for (const r of SUP.dens) { if (total < r.win*.8) continue; const c = countIn(energy, b.mile, r.win, total);
       if (c <= r.max && r.lv > ld) { ld = r.lv; dn = {win:r.win, n:c}; } }
-    if (ld > lg) why.push(`only ${dn.n === 0 ? "no" : dn.n} gas station${dn.n === 1 ? "" : "s"} in ${dn.win} mi`);
-    lg = Math.max(lg, ld);
-    if (le) why.push(isFinite(er) ? `nearest hospital about ${er.toFixed(0)} mi away` : "no hospital within 20 mi of the route");
-    b.sv = {gap, er, erP, lg, le, why};
-    b.sl = Math.max(lg, le);
+    b.sv = {gap:gaps[g], er, erP, ld, dn};
+    const s = supportAt(sup, b.sv, false); b.sv.lg = s.lg; b.sv.why = s.why; b.sl = s.lv;
   }
   // route score: stations per 100 miles and the sparsest 50-mile stretch
   let sparse = Infinity; for (const b of bins) sparse = Math.min(sparse, countIn(energy, b.mile, 50, total));
-  return {gaps, lim, per100: energy.length/Math.max(1, total)*100, sparse50: isFinite(sparse) ? sparse : 0};
+  return {...sup, per100: energy.length/Math.max(1, total)*100, sparse50: isFinite(sparse) ? sparse : 0};
+}
+
+/* Support level at one bin; bad = weather Caution or worse, or dark, when you get there. */
+function supportAt(sup, sv, bad){
+  const P = sup.preset, strict = !!bad && P.mult, k = sup.ev ? "ev" : "gas", bf = BAD_F[bad] || 1;
+  const L = (base, floor) => base.map((x, i) => strict ? Math.max(floor[i], x*P.f*bf) : x*P.f);
+  const lim = L(sup.lim, BAD_FLOOR[k]), elim = L(SUP.er, BAD_FLOOR.er), why = [];
+  let lg = lvOf(sv.gap.len, lim), ld = sv.ld;
+  const le = lvOf(sv.er, elim);
+  if (lg) why.push(`${sv.gap.len.toFixed(0)} mi between ${sup.ev ? "fast chargers" : "gas stations"}`);
+  if (ld > lg) why.push(`only ${sv.dn.n === 0 ? "no" : sv.dn.n} gas station${sv.dn.n === 1 ? "" : "s"} in ${sv.dn.win} mi`);
+  lg = Math.max(lg, ld);
+  if (le) why.push(isFinite(sv.er) ? `nearest hospital about ${sv.er.toFixed(0)} mi away` : "no hospital within 20 mi of the route");
+  let lv = Math.max(lg, le);
+  if (lv && strict) why.push(bad === "dark" ? "stricter limits after dark" : "stricter limits in bad weather");
+  const scored = P.counts ? lv : sv.gap.len > .8*sup.range ? 3 : 0;
+  return {lv, lg, le, why, scored};
 }
 
 /* Next stop of a kind at or after a mile. */
