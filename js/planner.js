@@ -48,6 +48,7 @@ function buildModel(route, wx, veh){
                head:bearing(P[a], P[b]), sec, wp, road:route.N[mid]||"", av});
   }
   const sup = typeof applySupport === "function" ? applySupport(bins, route, veh) : null;
+  if (typeof applyAdvisories === "function") applyAdvisories(bins, route);
   const wxEnd = Math.min(...Object.values(wx.grids).map(gr => seriesEnd(gr.temperature)));
   return {bins, wx, veh, wxEnd, per, sup, baseSec: bins.reduce((x, b) => x + b.sec, 0)};
 }
@@ -98,6 +99,8 @@ function conditions(m, bin, t){
     else if (/High Wind Warning|Extreme Wind/.test(e)) { wd = Math.max(wd, veh.trailer ? 3 : 2); why.push("NWS " + e); }
     else if (/Wind Advisory/.test(e)) { wd = Math.max(wd, veh.trailer ? 2 : 1); why.push("NWS " + e); }
   }
+  // Caltrans closures and chain controls on this mile
+  if (bin.adv) { const a = advisoryAt(veh, bin, t); if (a.lv) { wl = Math.max(wl, a.lv); why.push(...a.why); if (a.lv >= 3) slow = Math.min(slow, .7); } }
   // avalanche center danger while its forecast is valid: High, Extreme or an avalanche warning = red
   const av = bin.av;
   if (av && t >= av.start - 12*H3 && t <= av.end) {
