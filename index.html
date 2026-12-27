@@ -92,6 +92,12 @@
     <div class="status" id="status" role="status" aria-live="polite"></div>
   </form>
 
+  <section class="panel" id="saved" hidden>
+    <h2>Saved trips</h2>
+    <p class="note" style="margin:0">Kept on this device. They open without signal; check what changed when you have signal again.</p>
+    <ul id="saved-list"></ul>
+  </section>
+
   <section id="out" hidden style="display:grid;gap:16px">
     <article class="panel verdict" id="verdict">
       <div class="toolbar"><h2 id="v-title"></h2><span class="lv" id="v-pill"></span></div>
@@ -100,6 +106,8 @@
       <div class="actions">
         <button class="btn" type="button" id="share">Share plan</button>
         <button class="btn ghost" type="button" id="family">Plan for family</button>
+        <button class="btn ghost" type="button" id="savetrip">Save trip</button>
+        <button class="btn ghost" type="button" id="recheck" hidden>What changed?</button>
         <button class="btn ghost" type="button" id="drive">Driver mode</button>
       </div>
       <div class="actions"><span class="note">Send to navigation:</span>
@@ -107,6 +115,10 @@
         <a class="btn ghost sm" id="amaps" target="_blank" rel="noopener">Apple Maps</a>
         <button class="btn ghost sm" type="button" id="gpx">GPX file</button></div>
       <p class="note" id="navnote" style="margin:4px 0 0"></p>
+      <div id="changes" hidden>
+        <h3>What changed since you saved this trip</h3>
+        <ul id="changes-list"></ul>
+      </div>
       <div id="fampanel" hidden>
         <h3>Trip plan for family</h3>
         <p class="note" style="margin:0">Expected times without stops, and where to text before long stretches with no signal or gas. Nothing tracks you; you send it.</p>
@@ -206,6 +218,7 @@
 <script src="js/viz.js"></script>
 <script src="js/app.js"></script>
 <script src="js/trip.js"></script>
+<script src="js/saved.js"></script>
 <script src="js/explore.js"></script>
 <script src="js/tour.js"></script>
 <script src="js/feedback.js"></script>
