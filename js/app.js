@@ -33,7 +33,17 @@ let map, mapLines = [], mapMarks = [];
 function drawMap(){
   if (!window.L) return;
   if (!map) { map = L.map("map", {zoomControl:true, attributionControl:true});
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:17, attribution:"© OpenStreetMap contributors"}).addTo(map); }
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:17, attribution:"© OpenStreetMap contributors"}).addTo(map);
+    // cell coverage toggle: red = no signal, amber = outdoors only (FCC data; see cellNote for which carrier)
+    const CellBtn = L.Control.extend({options:{position:"topright"}, onAdd(){
+      const b = L.DomUtil.create("button", "cell-btn"); b.type = "button"; b.textContent = "Cell coverage"; b.setAttribute("aria-pressed", "false");
+      b.title = "Show where there is no cell signal (red) or signal outdoors only (amber). " + cellNote("any carrier");
+      L.DomEvent.disableClickPropagation(b);
+      b.onclick = () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", String(on)); cellLayer(map, on);
+        const n = $("#cellnote"); if (n) { n.hidden = !on; n.textContent = "Cell coverage: red = no signal, amber = signal outdoors only. " + cellNote(); } };
+      cellIndex().then(() => b.title = "Show where there is no cell signal (red) or signal outdoors only (amber). " + cellNote()).catch(() => {});
+      return b; }});
+    new CellBtn().addTo(map); }
   mapLines.forEach(l => l.remove()); mapMarks.forEach(l => l.remove()); mapLines = []; mapMarks = [];
   const {route, m, sim} = S;
   (S.opts || []).forEach((o, k) => { if (k === S.sel) return;
@@ -92,6 +102,7 @@ function whyHTML(i){
   const b = S.m.bins[i], r = S.sim.bins[i], lv = r.nodata ? -1 : Math.max(r.cl, b.gl), why = tidy(r.why || []).map(w => w.replace(/^Support: /, ""));
   if (b.gl >= 2) why.push(`${Math.abs(b.grade).toFixed(1)}% grade`);
   if (b.sv && !why.some(w => /gas|charger|hospital/.test(w))) why.push(supportTxt(b, b.mile).replace(/<[^>]+>/g, ""));
+  if (b.cv != null && !why.some(w => /cell signal/.test(w))) why.push(cellTxt(b));
   return `<b>Mile ${b.mile.toFixed(0)}${b.wp.place ? " near " + b.wp.place : ""}</b> · reached ${fmtT(r.t, false)}<br>` +
     `<span class="lv l${lv}">${lv < 0 ? "No data" : LEVEL[lv]}</span><ul style="margin:6px 0 0;padding-left:16px">${why.map(w => `<li>${w}</li>`).join("") || "<li>Nothing of note</li>"}</ul>`;
 }
@@ -136,6 +147,7 @@ function renderAll(){
     : S.layer === "wind" ? ["gusts under 25 mph", "25–35: fuel, annoyance", "35–45: affects driving", "45+ or trailer crosswind 35+"]
     : ["clear", "minor", "caution (chains for 4WD, wet near freezing)", "warning (chains with trailer, heavy snow)"];
   $("#legend").innerHTML = lg.map((t, i) => t ? `<span><i style="background:${LV_COL[i]}"></i>${t}</span>` : "").join("") +
+    (S.layer === "support" && m.cell ? `<span>Cell signal: caution at 30 mi without signal, warning over 50 mi (${m.cell.carrier}).</span>` : "") +
     (S.layer === "support" && route.svc ? `<span>Map dots: <b>black</b> gas, <b style="color:#1f5fbf">blue</b> fast charger, <b style="color:#c0392b">red</b> hospital.</span>` : "") +
     `<span><i style="background:${NODATA}"></i>beyond forecast</span><span><i class="night"></i>dark</span><span>Clock times below the miles: when you reach each point.</span>`;
   $("#route-sum").textContent = `${route.miles.toFixed(0)} mi · ${route.roads.slice(0, 5).join(" → ")}`;
@@ -427,8 +439,17 @@ function ensureAdv(o, force){
   }).catch(e => { console.warn("advisories", e); o.route.advP = null; });
   return o.route.advP;
 }
+/* Cell coverage tiles along every route option (static files in data/cell). */
+function ensureCov(o){
+  if (!o || o.route.cov || o.route.covP) return;
+  o.route.covP = fetchCoverage(o.route).then(cov => {
+    o.route.cov = cov; o.models = {};
+    if (S.route === o.route) replan(S.sim ? S.sim.t0 : null); else if (S.sim) renderOpts();
+  }).catch(e => { console.warn("coverage", e); o.route.covP = null; });
+}
 function replan(dep){
   if (!S.route) return;
+  (S.opts || []).forEach(ensureCov);
   (S.opts || []).forEach(o => ensureAdv(o));
   ensureSvc(S.opts && S.opts[S.sel]); (S.opts || []).forEach(ensureSvc);
   S.m = buildModel(S.route, S.wx, vehNow());

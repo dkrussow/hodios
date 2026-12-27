@@ -48,9 +48,10 @@ function buildModel(route, wx, veh){
                head:bearing(P[a], P[b]), sec, wp, road:route.N[mid]||"", av});
   }
   const sup = typeof applySupport === "function" ? applySupport(bins, route, veh) : null;
+  const cell = typeof applyCell === "function" ? applyCell(bins, route, veh) : null;
   if (typeof applyAdvisories === "function") applyAdvisories(bins, route);
   const wxEnd = Math.min(...Object.values(wx.grids).map(gr => seriesEnd(gr.temperature)));
-  return {bins, wx, veh, wxEnd, per, sup, baseSec: bins.reduce((x, b) => x + b.sec, 0)};
+  return {bins, wx, veh, wxEnd, per, sup, cell, baseSec: bins.reduce((x, b) => x + b.sec, 0)};
 }
 
 function alertsAt(wx, wp, t){
@@ -133,6 +134,9 @@ function simulate(m, t0){
       // support (gas, chargers, help) for the trip's preset, stricter when the weather is bad or it is dark
       if (bin.sv && m.sup) { const s = supportAt(m.sup, bin.sv, c.cl >= 2 ? "weather" : c.night ? "dark" : null); r.sl = s.lv;
         if (s.scored > r.cl) { r.cl = s.scored; r.why = [...s.why.map(w => "Support: " + w), ...r.why]; } }
+      // cell signal (Dave's limits: 30 mi without signal = Caution, over 50 = Warning), tightened the same way
+      if (bin.cg && m.cell) { const k = cellLevel(m.veh, bin, c.cl >= 2 ? "weather" : c.night ? "dark" : null); r.sl = Math.max(r.sl ?? 0, k.lv);
+        if (k.scored > r.cl) r.cl = k.scored; if (k.scored) r.why = [...k.why.map(w => "Support: " + w), ...r.why]; }
       parts.weather += mi*W[wcl]; parts.support += mi*(W[r.cl] - W[wcl]); parts.grade += mi*W[Math.max(0, bin.gl - 1)]*.5;
       score += mi*W[r.cl]; if (c.night) nightMi += mi;
     }
