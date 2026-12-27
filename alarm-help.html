@@ -20,6 +20,7 @@
   .tabs{display:flex;gap:8px;flex-wrap:wrap} .tabs a{flex:1;text-align:center}
   .warn{border-left:4px solid #e07b1a;padding:6px 12px;background:rgba(224,123,26,.08);border-radius:6px}
   b.k{font-family:"IBM Plex Mono",monospace;font-weight:600}
+  .ask-form .btn{margin-top:6px}
 </style>
 </head>
 <body>
@@ -29,7 +30,8 @@
   <p>When I-80 is closed for snow, Hodios can watch Caltrans every minute and ring your phone as soon as the freeway
     opens again. The alarm arrives through a free app called <b>ntfy</b> (say "notify"). You only set this up once.</p>
   <p class="warn"><b>Before you start, ask Dave for the topic name.</b> It's a private name, like a password, that
-    connects your phone to the alarm. It isn't written on this page because anyone who knows it could read the alarms.</p>
+    connects your phone to the alarm. It isn't written on this page because anyone who knows it could read the alarms.
+    <a href="#ask">Ask Dave by email</a></p>
   <nav class="tabs" aria-label="Pick your phone"><a class="btn" href="#android">Android phone</a><a class="btn" href="#iphone">iPhone</a></nav>
 
   <section class="panel" id="android">
@@ -93,6 +95,24 @@
     </ul>
   </section>
 
+  <section class="panel" id="ask">
+    <h2>Email Dave about the private name</h2>
+    <p>Use this to ask Dave for the private name, or, if you already have it, to send it to Dave's email so it's on record.
+      It goes straight to Dave and isn't shown on this page.</p>
+    <form id="ask-form" class="fb-card ask-form">
+      <label for="ask-who">Your name</label>
+      <input id="ask-who" required maxlength="120" autocomplete="name">
+      <label for="ask-reach">How Dave can reach you (phone or email)</label>
+      <input id="ask-reach" maxlength="200" autocomplete="email">
+      <label for="ask-topic">The private name, if you have it (optional)</label>
+      <input id="ask-topic" maxlength="120" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <label for="ask-note">Message (optional)</label>
+      <textarea id="ask-note" rows="3" maxlength="1500"></textarea>
+      <p id="ask-msg" class="note" role="status"></p>
+      <button type="submit" class="btn" id="ask-send">Send to Dave</button>
+    </form>
+  </section>
+
   <section class="panel" id="test">
     <h2>Test it</h2>
     <p>Ask Dave to send a test alarm once you're subscribed. If it was quiet, go back over step 2 for your phone.</p>
@@ -103,5 +123,27 @@
   <p class="note">The alarm is a convenience, not a road clearance. Caltrans, posted signs and the CHP decide when a road is open.
     You can also call 1-800-427-7623 for California highway conditions.</p>
 </div>
+<script>
+/* Sends through the same Google Form as the app's Send feedback box, which emails the owner on each response.
+   The form's answer can't be read from another site (no-cors), so a sent request counts as sent. */
+(() => {
+  const FORM = "https://docs.google.com/forms/d/e/1FAIpQLSd2a6Mm1SPy83bvcoG7gkEJhgHYlxBdJ5DyKtNsVKHa3He-Iw/formResponse";
+  const F_TEXT = "entry.1921978449", F_WHO = "entry.533772342", el = id => document.getElementById(id), msg = el("ask-msg");
+  el("ask-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const who = el("ask-who").value.trim(), topic = el("ask-topic").value.trim(), note = el("ask-note").value.trim();
+    if (!who) return;
+    const text = `[Reopen alarm] ${topic ? "Private ntfy name for the I-80 alarm: " + topic : who + " is asking for the private ntfy name for the I-80 alarm."}` +
+      `\nFrom: ${who}` + (el("ask-reach").value.trim() ? `\nReach them at: ${el("ask-reach").value.trim()}` : "") + (note ? `\n\n${note}` : "");
+    el("ask-send").disabled = true; msg.textContent = "Sending…";
+    try {
+      await fetch(FORM, {method:"POST", mode:"no-cors", body:new URLSearchParams({[F_TEXT]:text, [F_WHO]:`${who} ${el("ask-reach").value.trim()}`.trim()})});
+      msg.textContent = topic ? "Sent. Dave now has the private name by email." : "Sent. Dave will get back to you with the private name.";
+      el("ask-topic").value = ""; el("ask-note").value = "";
+    } catch (_) { msg.textContent = "Couldn't send it. Check your connection and try again."; }
+    el("ask-send").disabled = false;
+  });
+})();
+</script>
 </body>
 </html>
