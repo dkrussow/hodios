@@ -68,7 +68,7 @@ async function fetchServices(route, say){
   for (const e of els) {
     const t = e.tags || {}, kind = svcKind(t); if (!kind) continue;
     const lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon; if (lat == null) continue;
-    const key = kind + (t.name || "") + lat.toFixed(3) + lon.toFixed(3); if (seen.has(key)) continue; seen.add(key);
+    const key = kind + (t.name || t.brand || "") + lat.toFixed(2) + lon.toFixed(2); if (seen.has(key)) continue; seen.add(key);   // one entry per station, not per charger post
     const p = [lat, lon]; let bi = 0, bd = 1e18;
     for (const i of coarse) { const dd = hav(p, P[i]); if (dd < bd) { bd = dd; bi = i; } }
     for (let i = Math.max(0, bi-30); i < Math.min(n, bi+30); i++) { const dd = hav(p, P[i]); if (dd < bd) { bd = dd; bi = i; } }

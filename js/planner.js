@@ -5,7 +5,7 @@ const LEVEL = ["Clear","Minor","Caution","Warning"];
 const LV_COL = ["#2e7d32","#c9a227","#e07b1a","#c0392b"], NODATA = "#a3aca7";
 const VEH = {
   tow:    {label:"Towing a trailer",                    trailer:true,  grade:[5,6,8],  costing:"truck", range:200},
-  tacoma: {label:"4WD high clearance (Toyota truck)",   trailer:false, grade:[6,8,10], costing:"auto", range:250},
+  tacoma: {label:"4WD high clearance (Toyota truck)",   trailer:false, grade:[6,8,10], costing:"auto", range:250, gradeMax:2},
   low:    {label:"2WD or low clearance (needs chains)", trailer:false, grade:[6,8,10], costing:"auto", range:300, chains:true},
   tesla:  {label:"Electric car",                        trailer:false, grade:[6,8,10], costing:"auto", range:200, ev:true},
 };
@@ -42,7 +42,7 @@ function buildModel(route, wx, veh){
     }
     const mid = (a+b) >> 1, mile = d[mid]/M_PER_MI;
     let wp = wx.pts[0]; for (const p of wx.pts) if (Math.abs(p.mile-mile) < Math.abs(wp.mile-mile)) wp = p;
-    const ag = veh.noGrade ? 0 : Math.abs(g), gl = ag >= veh.grade[2] ? 3 : ag >= veh.grade[1] ? 2 : ag >= veh.grade[0] ? 1 : 0;
+    const ag = veh.noGrade ? 0 : Math.abs(g), gl = Math.min(veh.gradeMax ?? 3, ag >= veh.grade[2] ? 3 : ag >= veh.grade[1] ? 2 : ag >= veh.grade[0] ? 1 : 0);   // steep grades are a Warning only when towing
     const av = (wx.avy || []).find(z => P[mid][0] >= z.bbox[0] && P[mid][0] <= z.bbox[1] && P[mid][1] >= z.bbox[2] && P[mid][1] <= z.bbox[3] && inPoly(P[mid], z.polys)) || null;
     bins.push({a, b, mile, from:d[a]/M_PER_MI, to:d[b]/M_PER_MI, P:P[mid], z:zmax, grade:g, gl,
                head:bearing(P[a], P[b]), sec, wp, road:route.N[mid]||"", av});

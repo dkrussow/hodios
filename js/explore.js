@@ -169,7 +169,7 @@ function openDetail(mk){
   const c = route.P[Math.round((gf.a + gf.b)/2)], ll = `${c[0].toFixed(4)},${c[1].toFixed(4)}`;
   h.push(`<div class="actions"><button type="button" class="btn" data-act="zoom">Zoom to this stretch</button>
     <a class="btn ghost" target="_blank" rel="noopener" href="https://forecast.weather.gov/MapClick.php?lat=${c[0].toFixed(4)}&lon=${c[1].toFixed(4)}">NWS forecast here</a>
-    <a class="btn ghost" target="_blank" rel="noopener" href="https://www.windy.com/${ll}?${ll},11">Windy here</a>
+    <a class="btn ghost" target="_blank" rel="noopener" href="https://www.windy.com/${ll}?${ll},11">Wind forecast here</a>
     <a class="btn ghost" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=map&center=${ll}&zoom=13&basemap=terrain">Terrain map</a></div>`);
   const box = $("#pdetail"); box.innerHTML = h.join(""); box.hidden = false;
   box.querySelector(".x").onclick = () => { box.hidden = true; S.detail = null; };
