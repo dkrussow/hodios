@@ -229,7 +229,7 @@ function renderStops(route, mile){
   ensureStops(route, mile);
   const fromSvc = kind => kind === "er" || kind === "tesla";
   const pick = kind => { const src = fromSvc(kind) ? (route.svc ? route.svc.pois : []) : (route.stops ? route.stops.pois : []);
-    return src.find(p => (kind === "tesla" ? p.kind === "ev" && p.tesla && p.off < 2.2 : p.kind === kind) && p.mile >= mile - .2) || null; };
+    return src.find(p => (kind === "tesla" ? p.kind === "ev" && /tesla|supercharger/i.test(p.name + " " + p.brand) && p.off < 2.2 : p.kind === kind) && p.mile >= mile - .2) || null; };
   // electric car: the next Tesla Supercharger too (the line above already shows the next fast charger of any network)
   const kinds = S.m && S.m.veh.ev ? [...STOP_KINDS, ["tesla", "Tesla Supercharger", "⚡"]] : STOP_KINDS;
   const rows = kinds.map(([kind, label, icon]) => {

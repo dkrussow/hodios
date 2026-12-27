@@ -76,8 +76,7 @@ async function fetchServicesNow(route, say){
     for (let i = Math.max(0, bi-30); i < Math.min(n, bi+30); i++) { const dd = hav(p, P[i]); if (dd < bd) { bd = dd; bi = i; } }
     if (bd/M_PER_MI > (kind === "er" ? 20 : 2.5)) continue;
     pois.push({kind, name:t.name || t.brand || SVC_KIND[kind], brand:t.brand || "", lat, lon, mile:d[bi]/M_PER_MI, off:bd/M_PER_MI,
-               hours:t.opening_hours || "", town:t["addr:city"] || "",
-               tesla:kind === "ev" && (/tesla|supercharger/i.test([t.name, t.brand, t.operator, t.network].filter(Boolean).join(" ")) || (t["socket:tesla_supercharger"] && t["socket:tesla_supercharger"] !== "no"))});
+               hours:t.opening_hours || "", town:t["addr:city"] || ""});
   }
   pois.sort((a, b) => a.mile - b.mile);
   return {pois, fetchedAt:Date.now()};
