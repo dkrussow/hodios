@@ -95,7 +95,8 @@
       <label class="check" title="Grades matter most when towing. Off: Hodios looks at weather and services only."><input type="checkbox" id="grades"> Check grades</label>
     </div>
     <div class="row">
-      <label>From<input id="from" list="from-list" placeholder="City or address; blank = my location" autocomplete="off"><datalist id="from-list"></datalist></label>
+      <div class="from-cell"><label>From<input id="from" list="from-list" placeholder="City or address; blank = my location" autocomplete="off"><datalist id="from-list"></datalist></label>
+        <button class="btn ghost sm" type="button" id="here">📍 Start from my current location</button></div>
       <label>To<input id="to" list="to-list" placeholder="Destination" autocomplete="off" required><datalist id="to-list"></datalist></label>
     </div>
     <label>Go through (optional, separate with ;)<input id="vias" list="vias-list" placeholder="e.g. Reno, NV ; Winnemucca, NV" autocomplete="off"><datalist id="vias-list"></datalist></label>

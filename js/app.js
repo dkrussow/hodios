@@ -371,7 +371,17 @@ function suggestPlaces(inp, list, multi = false){
 suggestPlaces($("#from"), $("#from-list")); suggestPlaces($("#to"), $("#to-list")); suggestPlaces($("#vias"), $("#vias-list"), true);
 
 /* ---------- planning ---------- */
-async function geoOrHere(q){ return q.trim() ? geocode(q) : myLocation(); }
+const HERE_TXT = "My location";
+async function geoOrHere(q){ return q.trim() && q.trim().toLowerCase() !== HERE_TXT.toLowerCase() ? geocode(q) : myLocation(); }
+/* Start from my current location: asks for location now, so a refusal shows before planning; the place itself is
+   read again when Plan your trip is pressed. */
+$("#here").addEventListener("click", async () => {
+  const b = $("#here"); b.disabled = true; b.textContent = "Finding you…";
+  try { await myLocation(); $("#from").value = HERE_TXT; status("Starting from your current location. Enter a destination and press Plan your trip.");
+    if (!$("#to").value.trim()) $("#to").focus(); }
+  catch (e) { status(e.message, true); }
+  finally { b.disabled = false; b.textContent = "📍 Start from my current location"; }
+});
 /* ---------- long trips: day sections ----------
    The free Valhalla server refuses routes over 1,500 km, so a longer trip is split at points about 500 road miles
    apart on a whole-trip route from OSRM, and each section is planned on its own. The next section leaves 8 AM the
