@@ -94,6 +94,10 @@ def cc_state(entries, route, want, near=()):
 # ---------- highway conditions page ----------
 
 CLOSED = re.compile(r"^\s*(is|are)\s+closed\b", re.I)
+# "Is closed to westbound tractor-semitrailers towing double trailers ..." closes the road to some vehicles only: that is a
+# restriction to list in the alarm, not a closure that holds it back. Only "closed to (direction) traffic", "to all
+# traffic" or a closure with no "to ..." (closed from X to Y, closed at X) counts as the road being closed.
+SOME_VEHICLES = re.compile(r"^\s*(is|are)\s+closed\s+to\s+(?!(all\s+)?((east|west|north|south)bound\s+)?traffic\b)", re.I)
 NOT_ROAD = re.compile(r"\b(ramp|rest area|vista point|lane|shoulder|sidewalk|bike path|connector|chain installation area)s?\b", re.I)
 SKIP_REGION = re.compile(r"BUSINESS|CAPITAL CITY FREEWAY", re.I)
 RESTRICT = re.compile(r"chains? (are )?required|traction|screened|trailer|towing|trucks?\b|permit loads|1-way|one-way|escort", re.I)
@@ -143,7 +147,7 @@ def roads_state(paras, want, near=()):
             continue
         if not dir_match(text_dir(direction, text), want):
             continue
-        if CLOSED.search(text) and not NOT_ROAD.search(text.split(" - ")[0]):
+        if CLOSED.search(text) and not NOT_ROAD.search(text.split(" - ")[0]) and not SOME_VEHICLES.search(text):
             closed.append(text)
         elif RESTRICT.search(text):
             other.append(text)
