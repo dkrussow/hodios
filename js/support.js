@@ -98,17 +98,12 @@ function countIn(sorted, mile, win, total){
 }
 
 /* Per-bin support: gas or charger gap the bin sits in, distance to the nearest ER, and the level (0, 2, 3). */
-/* Trip presets (proposal, Dec 26). f scales every limit; mult makes them stricter in bad weather or darkness;
-   counts=false shows support but leaves it out of the trip's color, except a gap over 80% of the vehicle's range. */
-const PRESETS = {
-  cautious: {label:"Cautious (new drivers, bad weather)", f:.75, mult:true, counts:true},
-  standard: {label:"Standard", f:1, mult:true, counts:true},
-  self:     {label:"Self-reliant (shown, not scored)", f:1, mult:false, counts:false},
-};
+/* One risk score for every trip (Dave, Dec 28): the old per-trip presets (Cautious / Standard / Self-reliant) are gone.
+   Support and cell limits are the Standard ones and always count toward the trip's color; they get stricter in bad weather or darkness. */
 // stricter limits: weather Caution or worse x0.6, darkness alone x0.8, never below these floors
 const BAD_F = {weather:.6, dark:.8}, BAD_FLOOR = {gas:[45, 70], ev:[70, 110], er:[45, 75]};
 
-/* Per-bin support facts (gap, density, nearest ER) and the level in good daylight for the trip's preset. */
+/* Per-bin support facts (gap, density, nearest ER) and the level in good daylight. */
 function applySupport(bins, route, veh){
   const svc = route.svc; if (!svc) return null;
   const total = route.miles, ev = !!veh.ev;
@@ -116,7 +111,7 @@ function applySupport(bins, route, veh){
   const gaps = gapsOf(energy, total);
   const lim = ev ? SUP.ev : [SUP.gas[0], Math.min(SUP.gas[1], veh.range*SUP.rangeFrac)];
   const ers = svc.pois.filter(p => p.kind === "er");
-  const sup = {gaps, lim, ev, range:veh.range, preset:PRESETS[veh.preset] || PRESETS.standard};
+  const sup = {gaps, lim, ev, range:veh.range};
   let g = 0;
   for (const b of bins) {
     while (g < gaps.length-1 && gaps[g].to < b.mile) g++;
@@ -134,8 +129,8 @@ function applySupport(bins, route, veh){
 
 /* Support level at one bin; bad = weather Caution or worse, or dark, when you get there. */
 function supportAt(sup, sv, bad){
-  const P = sup.preset, strict = !!bad && P.mult, k = sup.ev ? "ev" : "gas", bf = BAD_F[bad] || 1;
-  const L = (base, floor) => base.map((x, i) => strict ? Math.max(floor[i], x*P.f*bf) : x*P.f);
+  const strict = !!bad, k = sup.ev ? "ev" : "gas", bf = BAD_F[bad] || 1;
+  const L = (base, floor) => base.map((x, i) => strict ? Math.max(floor[i], x*bf) : x);
   const lim = L(sup.lim, BAD_FLOOR[k]), elim = L(SUP.er, BAD_FLOOR.er), why = [];
   let lg = lvOf(sv.gap.len, lim), ld = sv.ld;
   const le = lvOf(sv.er, elim);
@@ -145,8 +140,7 @@ function supportAt(sup, sv, bad){
   if (le) why.push(isFinite(sv.er) ? `nearest hospital about ${sv.er.toFixed(0)} mi away` : "no hospital within 20 mi of the route");
   let lv = Math.max(lg, le);
   if (lv && strict) why.push(bad === "dark" ? "stricter limits after dark" : "stricter limits in bad weather");
-  const scored = P.counts ? lv : sv.gap.len > .8*sup.range ? 3 : 0;
-  return {lv, lg, le, why, scored};
+  return {lv, lg, le, why, scored:lv};
 }
 
 /* Next stop of a kind at or after a mile. */
