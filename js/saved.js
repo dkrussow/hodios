@@ -13,7 +13,7 @@ async function saveTrip(){
   const name = `${$("#from").value || route.from.name || "My location"} to ${$("#to").value || route.to.name}`;
   const sb = shortBriefing(S.m, sim);
   const rec = {id, name, savedAt:Date.now(), dep:sim.t0, arrive:sim.arrive, lv:sb.lv, label:o.label,
-    form:{from:$("#from").value, to:$("#to").value, vias:$("#vias").value, vehicle:$("#vehicle").value, trailer:$("#trailer").checked, grades:$("#grades").checked, preset:$("#preset").value},
+    form:{from:$("#from").value, to:$("#to").value, vias:$("#vias").value, vehicle:$("#vehicle").value, trailer:$("#trailer").checked, grades:$("#grades").checked},
     route:packRoute(route), wx};
   await idb.put("trip:" + id, rec);
   const back = await idb.get("trip:" + id);
@@ -31,7 +31,7 @@ async function openTrip(id){
   if (!rec) { status("That saved trip is gone from this device.", true); store.set("trips", tripList().filter(t => t.id !== id)); renderSaved(); return; }
   const f = rec.form;
   $("#from").value = f.from; $("#to").value = f.to; $("#vias").value = f.vias || "";
-  $("#vehicle").value = f.vehicle; $("#trailer").checked = f.trailer; $("#grades").checked = f.grades; $("#preset").value = f.preset;
+  $("#vehicle").value = f.vehicle; $("#trailer").checked = f.trailer; $("#grades").checked = f.grades;
   syncVehUI(); saveVeh(); if (typeof renderFuelForm === "function") renderFuelForm();
   S.trip = null; renderDays();
   await passesReady;

@@ -66,21 +66,20 @@ function applyCell(bins, route, veh){
     if (b.cv === 1) { if (!run) gaps.push(run = {from:b.from, to:b.to, len:0}); run.to = b.to; run.len = run.to - run.from; b.cg = run; }
     else { run = null; b.cg = null; }
   }
-  const P0 = PRESETS[veh.preset] || PRESETS.standard;
   for (const b of bins) if (b.cv) b.sl = Math.max(b.sl ?? 0, cellLevel(veh, b, null).lv);
   const known = bins.filter(b => b.cv).length;
   const whos = [...new Set(bins.filter(b => b.cv).map(b => cellWho(b.P[0], b.P[1])))].sort().reverse();
-  return {gaps, carrier: whos.join(" and ") || "any carrier", known: known/Math.max(1, bins.length), longest: gaps.reduce((a, g) => Math.max(a, g.len), 0), counts:P0.counts};
+  return {gaps, carrier: whos.join(" and ") || "any carrier", known: known/Math.max(1, bins.length), longest: gaps.reduce((a, g) => Math.max(a, g.len), 0)};
 }
-/* Cell level at a bin for the trip's preset; bad = "weather" or "dark" tightens the limits like the gas limits. */
+/* Cell level at a bin; bad = "weather" or "dark" tightens the limits like the gas limits. */
 function cellLevel(veh, b, bad){
   if (!b.cg) return {lv:0, why:[], scored:0};
-  const P = PRESETS[veh.preset] || PRESETS.standard, strict = !!bad && P.mult, bf = BAD_F[bad] || 1;
-  const lim = CELL_LIM.map((x, i) => strict ? Math.max(CELL_FLOOR[i], x*P.f*bf) : x*P.f);
+  const strict = !!bad, bf = BAD_F[bad] || 1;
+  const lim = CELL_LIM.map((x, i) => strict ? Math.max(CELL_FLOOR[i], x*bf) : x);
   const len = b.cg.len, lv = len > lim[1] ? 3 : len >= lim[0] ? 2 : 0;
   const who = cellWho(b.P[0], b.P[1]);
   const why = lv ? [`${len.toFixed(0)} mi with no cell signal (${who})` + (strict ? (bad === "dark" ? ", stricter after dark" : ", stricter in bad weather") : "")] : [];
-  return {lv, why, scored: P.counts ? lv : 0};
+  return {lv, why, scored:lv};
 }
 /* Words for the hover bubble. */
 function cellTxt(b){
