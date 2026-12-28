@@ -163,7 +163,7 @@ def notify(title, message, priority=3, tags=""):
         print("  (NTFY_TOPIC not set, nothing sent)", flush=True)
         return
     body = {"topic": topic, "title": title, "message": message[:3800], "priority": priority,
-            "tags": [t for t in tags.split(",") if t], "click": "https://quickmap.dot.ca.gov/"}
+            "tags": [t for t in tags.split(",") if t]}  # no click URL: tapping opens the message in ntfy
     server = os.environ.get("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
     for attempt in range(4):
         try:
