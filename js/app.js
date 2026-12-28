@@ -96,6 +96,8 @@ function renderOpts(){
     b.innerHTML = "<b></b><span class=a></span><span class=c></span>";
     b.querySelector("b").textContent = `Route ${k+1} · ${o.label}`;
     b.querySelector(".a").textContent = `${o.route.miles.toFixed(0)} mi · ${fmtDur(sim.hours)}${typeof fuelTxt === "function" ? fuelTxt(o.route) : ""} · ${o.route.roads.slice(0, 4).join(", ")}`;
+    const top = routeSummit(o.route), cap = lowFt();
+    if (!isNaN(top.ft)) b.querySelector(".a").textContent += ` · top ${fmtFt(top.ft)} ft${top.name ? " (" + top.name + ")" : ""}${cap && top.ft > cap ? `, above your ${fmtFt(cap)} ft limit` : ""}`;
     b.querySelector(".c").textContent = (rm > 0.5 ? `${LEVEL[3]}: ${rm.toFixed(0)} mi of red at this departure` : `${LEVEL[Math.max(0, lv)]} at this departure`) +
       (lv >= 2 ? ". Why: " + routeWhy(m, sim).join("; ") : "") + (o.route.svc ? "" : " (gas and help still loading)");
     b.onclick = () => selectOption(k); return b; }));
@@ -200,6 +202,14 @@ for (const x of $("#barmode").children) x.setAttribute("aria-pressed", x.dataset
 $("#barmode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
   for (const x of $("#barmode").children) x.setAttribute("aria-pressed", x === b); S.bars = b.dataset.b; store.set("bars", S.bars); if (S.sim) renderAll(); });
 $("#now").addEventListener("click", () => pick(S.cand[0]));
+/* Avoid high passes: off, or the height (ft) the route's highest point should stay below. Kept on this device. */
+function lowFt(){ return $("#lowpass").checked ? +$("#lowpass-ft").value : 0; }
+{ const lp = store.get("lowpass", null); if (lp) { $("#lowpass").checked = !!lp.on; if (lp.ft) $("#lowpass-ft").value = lp.ft; } }
+if (Q.get("lowpass")) { $("#lowpass").checked = Q.get("lowpass") !== "0"; if (+Q.get("lowpass") >= 1000) $("#lowpass-ft").value = Q.get("lowpass"); }
+$("#lowpass-ft").closest("label").hidden = !$("#lowpass").checked;
+for (const id of ["#lowpass", "#lowpass-ft"]) $(id).addEventListener("change", () => {
+  $("#lowpass-ft").closest("label").hidden = !$("#lowpass").checked;
+  store.set("lowpass", {on:$("#lowpass").checked, ft:+$("#lowpass-ft").value}); if (S.opts) renderOpts(); });
 /* Ignore boxes for the route search; the route's colors still show everything. */
 const IGN = new Set(store.get("ignore", []));
 $("#ignore").insertAdjacentHTML("beforeend", IGNORE_KINDS.map(([k, t]) => `<label class="check"><input type="checkbox" value="${k}" ${IGN.has(k) ? "checked" : ""}> ${t}</label>`).join(""));
@@ -234,6 +244,7 @@ function shareURL(){
   if (!via && S.sel > 0 && S.route) { const P = S.route.P; via = [.25, .5, .75].map(f => P[Math.floor(f*(P.length-1))]).map(p => `${p[0].toFixed(4)},${p[1].toFixed(4)}`).join("; "); }
   if (via) u.searchParams.set("via", via);
   u.searchParams.set("veh", vehKey()); u.searchParams.set("grades", $("#grades").checked ? 1 : 0); u.searchParams.set("preset", $("#preset").value); u.searchParams.set("dep", S.sim.t0);
+  if (lowFt()) u.searchParams.set("lowpass", lowFt());
   return u.toString();
 }
 $("#share").addEventListener("click", async () => {
@@ -438,6 +449,7 @@ async function planLeg(from, to, vias, dep){
   try {
     S.now = Date.now();
     S.ctx = {from, to, vias, costing:VEH[vehKey()].costing, vk:vehKey(), veh:vehNow()};
+    S.ctx.maxFt = lowFt();
     const t0 = dep || (Q.get("dep") ? +Q.get("dep") : Math.ceil(S.now/H3)*H3), tA = performance.now();
     S.ctx.onAdd = opts => {          // show route 1 as soon as it's ready; later routes appear as cards when found
       S.opts = opts;
@@ -458,7 +470,10 @@ async function planLeg(from, to, vias, dep){
     console.info("hodios-timing all-options", Math.round(performance.now() - tA), "ms", S.opts.map(o => o.label).join(" | "));
     if (S.opts.cancelled) { renderOpts(); drawMap();   // keep the driver's place on the slider and map; only the cards change
       status(`Stopped looking for more routes. ${S.opts.length === 1 ? "Route 1 is" : `Routes 1 to ${S.opts.length} are`} ready to use.`); }
-    else { S.fitted = false; replan(Math.ceil(t0/H3)*H3); status(""); }
+    else { S.fitted = false;
+      const lk = S.opts.low && S.opts.low.found && !S.opts.low.already ? S.opts.indexOf(S.opts.low.o) : -1;   // the low route, when one was added for "Avoid high passes"
+      if (lk > 0) { const o = S.opts[lk]; S.sel = lk; S.route = o.route; S.wx = o.wx; S.view = null; S.detail = null; S.cursor = null; }
+      replan(Math.ceil(t0/H3)*H3); status(lowNote(S.opts, ctx.maxFt)); }
     $("#out").hidden = false;
   } catch (e) { console.error(e); status(planError(e), true);
     if (!S.opts || !S.opts.length) $("#out").hidden = true; }   // never leave the last trip's verdict under a new From/To

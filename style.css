@@ -110,6 +110,8 @@ canvas#profile{touch-action:pan-y}
 .vehrow{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;padding-bottom:12px;border-bottom:1px solid var(--line)}
 .vehrow label:first-child{min-width:min(100%,300px)}
 .vehrow .check{align-self:center}
+.vehrow:has(+ .lowrow){border-bottom:0;padding-bottom:6px}
+.lowrow label:first-child{min-width:0}
 .btn:focus-visible,.seg button:focus-visible,.opt-card:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 
 /* ---------- intro walkthrough ---------- */
