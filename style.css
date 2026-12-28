@@ -64,6 +64,14 @@ input[type=range]{padding:0;height:36px;accent-color:var(--accent)}
 #pwrap{position:relative} #pcur{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 canvas#profile{touch-action:pan-y}
 .ptip{position:absolute;z-index:6;max-width:330px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-left:4px solid #f08a00;border-radius:8px;padding:8px 10px;font-size:.85rem;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.16);pointer-events:none}
+.preadout{min-width:0;overflow-wrap:anywhere;min-height:3.4em;margin:4px 0 6px;padding:6px 10px;border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;background:var(--bg);font-size:.82rem;line-height:1.35;display:flex;flex-wrap:wrap;align-items:center;gap:3px 14px}
+.preadout.lv-0{border-left-color:var(--lv0,#2f8a3e)} .preadout.lv-1{border-left-color:var(--lv1)} .preadout.lv-2{border-left-color:var(--lv2)} .preadout.lv-3{border-left-color:var(--lv3)}
+.preadout .pr-hint{color:var(--muted)}
+.preadout .pr-head{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.preadout .pr-head .lv{font-size:.7rem;padding:1px 6px}
+.preadout .pr-head .why{color:var(--muted)}
+.preadout .pr-c i{font-style:normal;color:var(--muted);margin-right:4px}
+@media (max-width:560px){.preadout{min-height:5.2em;font-size:.78rem;gap:2px 10px}}
 .ptip div{margin:1px 0} .ptip .lv{font-size:.7rem;padding:1px 6px;margin-right:4px}
 .hz{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#fff;font:700 13px var(--body);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .hz.l2{background:var(--lv2)} .hz.l3{background:var(--lv3)} .hz.l1{background:var(--lv1)}
@@ -110,8 +118,10 @@ canvas#profile{touch-action:pan-y}
 .vehrow{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;padding-bottom:12px;border-bottom:1px solid var(--line)}
 .vehrow label:first-child{min-width:min(100%,300px)}
 .vehrow .check{align-self:center}
-.vehrow:has(+ .lowrow){border-bottom:0;padding-bottom:6px}
-.lowrow label:first-child{min-width:0}
+.vehrow .lowft{min-width:0}
+.lownote{flex:1 1 100%;background:rgba(201,162,78,.12);border:1px solid rgba(201,162,78,.5);border-left:4px solid var(--gold);border-radius:8px;padding:8px 12px;font-size:.9rem;color:var(--fg)}
+.lownote .linkbtn{margin-left:6px}
+.plan .row{align-items:start}
 .btn:focus-visible,.seg button:focus-visible,.opt-card:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 
 /* ---------- intro walkthrough ---------- */

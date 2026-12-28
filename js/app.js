@@ -206,6 +206,8 @@ function lowFt(){ return $("#lowpass").checked ? +$("#lowpass-ft").value : 0; }
 { const lp = store.get("lowpass", null); if (lp) { $("#lowpass").checked = !!lp.on; if (lp.ft) $("#lowpass-ft").value = lp.ft; } }
 if (Q.get("lowpass")) { $("#lowpass").checked = Q.get("lowpass") !== "0"; if (+Q.get("lowpass") >= 1000) $("#lowpass-ft").value = Q.get("lowpass"); }
 $("#lowpass-ft").closest("label").hidden = !$("#lowpass").checked;
+$("#lowpass").addEventListener("change", () => { $("#lowpass-note").hidden = !$("#lowpass").checked; });
+$("#lowpass-ok").onclick = () => { $("#lowpass-note").hidden = true; };
 for (const id of ["#lowpass", "#lowpass-ft"]) $(id).addEventListener("change", () => {
   $("#lowpass-ft").closest("label").hidden = !$("#lowpass").checked;
   store.set("lowpass", {on:$("#lowpass").checked, ft:+$("#lowpass-ft").value}); if (S.opts) renderOpts(); });

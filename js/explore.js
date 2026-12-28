@@ -80,28 +80,29 @@ function drawCursor(mile){
 }
 function setCursor(mile, from){
   S.cursor = mile; drawCursor(mile);
-  if (mile == null) { $("#ptip").hidden = true; if (curMark) curMark.remove(), curMark = null; return; }
+  if (mile == null) { clearReadout(); if (curMark) curMark.remove(), curMark = null; return; }
   const k = binAtMile(mile), b = S.m.bins[k], r = S.sim.bins[k], i = sampleAtMile(mile), P = S.route.P[i];
   if (window.L && map) {
     if (!curMark) curMark = L.circleMarker(P, {radius:9, color:"#fff", weight:3, fillColor:CURSOR, fillOpacity:1, interactive:false}).addTo(map);
     else curMark.setLatLng(P);
     if (from === "profile" && !map.getBounds().pad(-.05).contains(P)) map.panTo(P, {animate:false});
   }
-  // the bubble
+  // the readout strip above the profile: a header line, then short label/value pairs, so it never covers the chart
   const tip = $("#ptip"), g = S.route.g5[i] || 0;
-  const lines = [`<b>Mile ${mile.toFixed(1)}</b> · ${Math.round(S.route.zf[i]).toLocaleString()} ft · reached ${fmtT(r.t, false)} ${new Date(r.t).toLocaleDateString("en-US", {weekday:"short"})}`,
-    `Grade here: <b>${pctTxt(g)}</b> (half-mile average)`];
-  const w = wxTxt(r); if (w.length) lines.push("Weather: " + w.join(", "));
-  const wt = windTxt(r); if (wt) lines.push(wt);
-  if (r.alerts && r.alerts.length) lines.push("NWS: " + uniq(r.alerts).join(", "));
-  if (b.sv) lines.push(supportTxt(b, mile));
-  if (b.cv != null) lines.push(cellTxt(b));
   const lv = Math.max(r.cl, b.gl), why = tidy(r.why || []).filter(x => !/^NWS/.test(x));
-  lines.push(`<span class="lv l${r.nodata ? -1 : lv}">${r.nodata ? "No data" : LEVEL[lv]}</span> ${why.join("; ")}`);
-  tip.innerHTML = lines.map(x => `<div>${x}</div>`).join(""); tip.hidden = false;
-  const box = $("#pwrap").getBoundingClientRect(), x = PG.X(mile), tw = tip.offsetWidth;
-  tip.style.left = Math.max(0, Math.min(box.width - tw, x + (x > box.width/2 ? -tw - 14 : 14))) + "px";
-  tip.style.top = Math.max(0, PG.T) + "px";
+  const head = `<span class="lv l${r.nodata ? -1 : lv}">${r.nodata ? "No data" : LEVEL[lv]}</span><b>Mile ${mile.toFixed(1)}</b><span>${Math.round(S.route.zf[i]).toLocaleString()} ft</span><span>reached ${fmtT(r.t, false)} ${new Date(r.t).toLocaleDateString("en-US", {weekday:"short"})}</span>` + (why.length ? `<span class="why">${why.join("; ")}</span>` : "");
+  const pairs = [["Grade", pctTxt(g)]];
+  const w = wxTxt(r); if (w.length) pairs.push(["Weather", w.join(", ")]);
+  const wt = windTxt(r); if (wt) pairs.push(["Wind", wt.replace(/^Wind /, "")]);
+  if (r.alerts && r.alerts.length) pairs.push(["NWS", uniq(r.alerts).join(", ")]);
+  if (b.sv) pairs.push(["Support", supportTxt(b, mile).replace(/^Support: /, "")]);
+  if (b.cv != null) { const c = cellTxt(b), k = c.indexOf(": "); pairs.push(k > 0 ? [c.slice(0, k), c.slice(k + 2)] : ["Cell", c]); }
+  tip.className = "preadout lv-" + (r.nodata ? "x" : lv);
+  tip.innerHTML = `<div class="pr-head">${head}</div>` + pairs.map(([k, v]) => `<span class="pr-c"><i>${k}</i>${v}</span>`).join("");
+}
+function clearReadout(){
+  const tip = $("#ptip"); tip.className = "preadout";
+  tip.innerHTML = `<span class="pr-hint">Point at or tap the profile to see grade, weather, wind and services at that mile.</span>`;
 }
 
 /* ---------- map: numbered hazard pins and hover on the route ---------- */
@@ -122,7 +123,7 @@ function hookMap(){
     S.m.bins.forEach((b, i) => { const q = map.latLngToContainerPoint(b.P), dd = (q.x-pt.x)**2 + (q.y-pt.y)**2; if (dd < best) { best = dd; bi = i; } });
     if (best < 30*30) { const b = S.m.bins[bi]; if (PG && (b.mile < PG.v0 || b.mile > PG.v1)) return; setCursor(b.mile, "map"); }
   });
-  map.on("click", e => { if (S.cursor != null && !$("#ptip").hidden) { /* keep bubble */ } });
+  map.on("click", e => { if (S.cursor != null) { /* keep the readout */ } });
 }
 
 /* ---------- detail box for one stretch ---------- */
@@ -228,7 +229,7 @@ function renderProfile(){
   cv.addEventListener("click", e => { if (!PG) return; const [x, y] = xy(e), h = hit(x, y);
     if (h) openDetail(h.mk); else if (x >= PG.L) setCursor(PG.toMile(x), "profile"); });
   cv.addEventListener("dblclick", e => { if (!PG) return; const [x] = xy(e); S.cursor = PG.toMile(x); zoomBy(1/3); });
-  cv.addEventListener("pointerleave", () => { if (!drag && !S.detail) { $("#ptip").hidden = true; } });
+  cv.addEventListener("pointerleave", () => { if (!drag && !S.detail) clearReadout(); });
   $("#zoom-in").onclick = () => zoomBy(1/3); $("#zoom-out").onclick = () => zoomBy(3); $("#zoom-all").onclick = () => zoomTo(0, S.route.miles, true);
 })();
 
