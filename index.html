@@ -122,10 +122,9 @@
         <option value="tacoma">4WD high clearance (e.g. Toyota truck)</option><option value="low">2WD or low clearance (may need snow chains)</option><option value="tesla">Electric car</option></select></label>
       <label class="check"><input type="checkbox" id="trailer"> Towing a trailer</label>
       <label class="check" title="Grades matter most when towing. Off: Hodios looks at weather and services only."><input type="checkbox" id="grades"> Check grades</label>
-    </div>
-    <div class="vehrow lowrow">
       <label class="check" title="Look for a route whose highest point stays below the height you pick, even if it is longer. Routes still show every pass."><input type="checkbox" id="lowpass"> Avoid high passes</label>
-      <label>Stay below<select id="lowpass-ft"><option value="5000">5,000 ft</option><option value="6000">6,000 ft</option><option value="7000" selected>7,000 ft</option><option value="8000">8,000 ft</option></select></label>
+      <label class="lowft">Stay below<select id="lowpass-ft"><option value="5000">5,000 ft</option><option value="6000">6,000 ft</option><option value="7000" selected>7,000 ft</option><option value="8000">8,000 ft</option></select></label>
+      <div class="lownote" id="lowpass-note" role="status" hidden><b>Heads up:</b> looking for a lower route takes longer, usually 2 to 3 minutes, because Hodios tries extra routes around each high pass. <button type="button" class="linkbtn" id="lowpass-ok">OK</button></div>
     </div>
     <div class="row">
       <div class="from-cell"><label>From<input id="from" list="from-list" placeholder="City or address; blank = my location" autocomplete="off"><datalist id="from-list"></datalist></label>
@@ -201,8 +200,9 @@
       <p class="note" id="route-sum" style="margin:4px 0 0"></p>
       <div class="zoombar"><span class="note" id="zoom-note"></span>
         <span class="actions"><button type="button" class="btn ghost sm" id="zoom-in" aria-label="Zoom in">Zoom +</button><button type="button" class="btn ghost sm" id="zoom-out" aria-label="Zoom out">Zoom −</button><button type="button" class="btn ghost sm" id="zoom-all" hidden>Whole route</button></span></div>
+      <div id="ptip" class="preadout" aria-live="off"><span class="pr-hint">Point at or tap the profile to see grade, weather, wind and services at that mile.</span></div>
       <div id="pwrap"><canvas id="profile" aria-label="Elevation profile colored by the selected layer, with the clock time you reach each point"></canvas>
-        <canvas id="pcur" aria-hidden="true"></canvas><div id="ptip" class="ptip" hidden></div></div>
+        <canvas id="pcur" aria-hidden="true"></canvas></div>
       <div class="legend" id="legend"></div>
       <div id="pdetail" class="pdetail" hidden></div>
     </article>
