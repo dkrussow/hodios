@@ -202,7 +202,8 @@ $("#now").addEventListener("click", () => pick(S.cand[0]));
 /* Ignore boxes for the route search; the route's colors still show everything. */
 const IGN = new Set(store.get("ignore", []));
 $("#ignore").insertAdjacentHTML("beforeend", IGNORE_KINDS.map(([k, t]) => `<label class="check"><input type="checkbox" value="${k}" ${IGN.has(k) ? "checked" : ""}> ${t}</label>`).join(""));
-$("#ignore").addEventListener("change", e => { e.target.checked ? IGN.add(e.target.value) : IGN.delete(e.target.value); store.set("ignore", [...IGN]); });
+$("#ignore").addEventListener("change", e => { e.target.checked ? IGN.add(e.target.value) : IGN.delete(e.target.value); store.set("ignore", [...IGN]);
+  if (e.target.value === "er" && S.sim) { for (const o of S.opts || []) o.models = {}; replan(S.sim.t0); } });   // hospital notices are worked out per mile, so redraw
 $("#reselect").addEventListener("click", async () => {
   if (!S.ctx) { $("#plan-form").scrollIntoView({behavior:"smooth"}); return; }
   $("#reselect").disabled = true; S.ctx.cancel = false; S.ctx.vk = vehKey(); S.ctx.veh = vehNow(); S.ctx.ign = new Set(IGN);

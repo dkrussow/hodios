@@ -133,14 +133,16 @@ function supportAt(sup, sv, bad){
   const L = (base, floor) => base.map((x, i) => strict ? Math.max(floor[i], x*bf) : x);
   const lim = L(sup.lim, BAD_FLOOR[k]), elim = L(SUP.er, BAD_FLOOR.er), why = [];
   let lg = lvOf(sv.gap.len, lim), ld = sv.ld;
-  const le = lvOf(sv.er, elim);
+  // hospitals are a notice, not a hazard (Dave, Dec 28): Caution (yellow) at most, never in the trip's risk score,
+  // and hidden when "Hospital distance notices" is ticked under the ignore boxes
+  const le = typeof IGN !== "undefined" && IGN.has("er") ? 0 : Math.min(2, lvOf(sv.er, elim));
   if (lg) why.push(`${sv.gap.len.toFixed(0)} mi between ${sup.ev ? "fast chargers" : "gas stations"}`);
   if (ld > lg) why.push(`only ${sv.dn.n === 0 ? "no" : sv.dn.n} gas station${sv.dn.n === 1 ? "" : "s"} in ${sv.dn.win} mi`);
   lg = Math.max(lg, ld);
-  if (le) why.push(isFinite(sv.er) ? `nearest hospital about ${sv.er.toFixed(0)} mi away` : "no hospital within 20 mi of the route");
-  let lv = Math.max(lg, le);
-  if (lv && strict) why.push(bad === "dark" ? "stricter limits after dark" : "stricter limits in bad weather");
-  return {lv, lg, le, why, scored:lv};
+  if (le) why.push((isFinite(sv.er) ? `nearest hospital about ${sv.er.toFixed(0)} mi away` : "no hospital within 20 mi of the route") + " (notice only)");
+  const lv = Math.max(lg, le);
+  if (lg && strict) why.push(bad === "dark" ? "stricter limits after dark" : "stricter limits in bad weather");
+  return {lv, lg, le, why, scored:lg};
 }
 
 /* Next stop of a kind at or after a mile. */

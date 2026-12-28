@@ -21,7 +21,7 @@ function overlap(a, b, km = 3){
 }
 /* Miles of red at departure t0: weather/wind warning at the time you get there, or a red grade for this vehicle. */
 /* Kinds of warning the route search may ignore (ticked under Find a route with no warnings). */
-const IGNORE_KINDS = [["cell", "Cell signal"], ["gas", "Gas or charger gaps"], ["er", "Distance to a hospital"], ["grade", "Steep grades"], ["wind", "Wind"]];
+const IGNORE_KINDS = [["cell", "Cell signal"], ["gas", "Gas or charger gaps"], ["er", "Hospital distance notices"], ["grade", "Steep grades"], ["wind", "Wind"]];
 /* Level of one mile, leaving out the ignored kinds. Without ignores it is the All risks level. */
 function levelIgnoring(b, r, ign){
   if (!ign || !ign.size || r.wcl == null) return Math.max(r.cl, b.gl);
