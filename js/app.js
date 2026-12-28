@@ -15,9 +15,8 @@ const status = (msg, err) => { const s = $("#status"); s.textContent = msg; s.cl
 
 function vehKey(){ const v = $("#vehicle").value; return v === "tesla" ? "tesla" : $("#trailer").checked ? "tow" : v === "low" ? "low" : "tacoma"; }
 /* The vehicle as the planner sees it: grades only count when towing or when "Check grades" is ticked. */
-function vehNow(){ return {...VEH[vehKey()], noGrade: !$("#grades").checked, preset: $("#preset").value}; }
-function saveVeh(){ store.set("veh", {v:$("#vehicle").value, t:$("#trailer").checked, g:$("#grades").checked, p:$("#preset").value}); }
-$("#preset").addEventListener("change", () => { saveVeh(); for (const o of S.opts || []) o.models = {}; replan(S.sim ? S.sim.t0 : null); });
+function vehNow(){ return {...VEH[vehKey()], noGrade: !$("#grades").checked}; }
+function saveVeh(){ store.set("veh", {v:$("#vehicle").value, t:$("#trailer").checked, g:$("#grades").checked}); }
 function syncVehUI(){
   $("#trailer").closest("label").hidden = $("#vehicle").value === "tesla";
   if ($("#vehicle").value === "tesla") $("#trailer").checked = false;
@@ -213,7 +212,8 @@ for (const id of ["#lowpass", "#lowpass-ft"]) $(id).addEventListener("change", (
 /* Ignore boxes for the route search; the route's colors still show everything. */
 const IGN = new Set(store.get("ignore", []));
 $("#ignore").insertAdjacentHTML("beforeend", IGNORE_KINDS.map(([k, t]) => `<label class="check"><input type="checkbox" value="${k}" ${IGN.has(k) ? "checked" : ""}> ${t}</label>`).join(""));
-$("#ignore").addEventListener("change", e => { e.target.checked ? IGN.add(e.target.value) : IGN.delete(e.target.value); store.set("ignore", [...IGN]); });
+$("#ignore").addEventListener("change", e => { e.target.checked ? IGN.add(e.target.value) : IGN.delete(e.target.value); store.set("ignore", [...IGN]);
+  if (e.target.value === "er" && S.sim) { for (const o of S.opts || []) o.models = {}; replan(S.sim.t0); } });   // hospital notices are worked out per mile, so redraw
 $("#reselect").addEventListener("click", async () => {
   if (!S.ctx) { $("#plan-form").scrollIntoView({behavior:"smooth"}); return; }
   $("#reselect").disabled = true; S.ctx.cancel = false; S.ctx.vk = vehKey(); S.ctx.veh = vehNow(); S.ctx.ign = new Set(IGN);
@@ -243,7 +243,7 @@ function shareURL(){
   let via = $("#vias").value;
   if (!via && S.sel > 0 && S.route) { const P = S.route.P; via = [.25, .5, .75].map(f => P[Math.floor(f*(P.length-1))]).map(p => `${p[0].toFixed(4)},${p[1].toFixed(4)}`).join("; "); }
   if (via) u.searchParams.set("via", via);
-  u.searchParams.set("veh", vehKey()); u.searchParams.set("grades", $("#grades").checked ? 1 : 0); u.searchParams.set("preset", $("#preset").value); u.searchParams.set("dep", S.sim.t0);
+  u.searchParams.set("veh", vehKey()); u.searchParams.set("grades", $("#grades").checked ? 1 : 0); u.searchParams.set("dep", S.sim.t0);
   if (lowFt()) u.searchParams.set("lowpass", lowFt());
   return u.toString();
 }
@@ -584,8 +584,7 @@ window.hodiosSnapshot = () => JSON.stringify({fromQ:$("#from").value, toQ:$("#to
 
 (function boot(){
   if (Q.get("nosticky")) document.querySelector(".depart").style.position = "static";
-  const sv = store.get("veh", null); if (sv) { $("#vehicle").value = sv.v; $("#trailer").checked = sv.t; $("#grades").checked = sv.g; if (sv.p) $("#preset").value = sv.p; }
-  if (Q.get("preset") && PRESETS[Q.get("preset")]) $("#preset").value = Q.get("preset");
+  const sv = store.get("veh", null); if (sv) { $("#vehicle").value = sv.v; $("#trailer").checked = sv.t; $("#grades").checked = sv.g; }
   if (Q.get("veh")) { const v = Q.get("veh"); $("#vehicle").value = v === "tesla" ? "tesla" : v === "low" ? "low" : "tacoma"; $("#trailer").checked = v === "tow"; $("#grades").checked = v === "tow"; }
   if (Q.get("grades")) $("#grades").checked = Q.get("grades") === "1";
   syncVehUI();
