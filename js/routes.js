@@ -11,6 +11,7 @@ const GATEWAYS = [
   ["Needles, CA",34.848,-114.614],["St. George, UT",37.096,-113.568],["Cedar City, UT",37.677,-113.062],["Phoenix, AZ",33.448,-112.074],
   ["Blythe, CA",33.610,-114.596],["Spokane, WA",47.659,-117.426],["Yakima, WA",46.602,-120.506],["Alturas, CA",41.487,-120.542],
   ["Lakeview, OR",42.189,-120.345],["Burns, OR",43.586,-119.054],["Elko, NV",40.832,-115.763],["Salt Lake City, UT",40.761,-111.891],
+  ["Oroville, CA",39.514,-121.556],["Chico, CA",39.728,-121.837],   // low way into the Feather River canyon (CA-70) instead of Donner
 ].map(([n, lat, lon]) => ({name:n, lat, lon}));
 
 /* Fraction of route a's points that lie within `km` of route b. */
@@ -80,9 +81,33 @@ async function buildOptions(ctx, t0, say){
   try {
     const alt = raws.slice(1).find(r => overlap(r.shape, raws[0].shape) < .75 && r.minutes < raws[0].minutes*1.6);
     if (alt) opts.push(await evaluate(alt, ctx, "Alternate", ctx.vias, say));
-    await findClear(opts, ctx, t0, say, !alt);
+    if (ctx.maxFt && !ctx.vias.length) opts.low = await findLow(opts, ctx, say);   // through-towns the driver picked are kept as given
+    await findClear(opts, ctx, t0, say, opts.length < 2);
   } catch (e) { if (!e.cancelled) throw e; opts.cancelled = true; }
   return opts;
+}
+
+/* Gateway towns to route through: one or two, away from the start, the end and the known trouble spots
+   (hotS, within skip metres), at most 2.3 times the straight-line distance. Each has r = that ratio. */
+function gatewayCands(ctx, hotS, skip){
+  const D = hav([ctx.from.lat, ctx.from.lon], [ctx.to.lat, ctx.to.lon]);
+  const f = [ctx.from.lat, ctx.from.lon], t = [ctx.to.lat, ctx.to.lon], g = x => [x.lat, x.lon];
+  const ok = x => hav(f, g(x)) > 40e3 && hav(g(x), t) > 40e3 && !hotS.some(p => hav(p, g(x)) < skip);
+  const gw = GATEWAYS.filter(ok);
+  const singles = gw.map(x => ({via:[x], r:(hav(f, g(x)) + hav(g(x), t))/D})).filter(c => c.r <= 2.3);
+  const pairs = [];
+  for (const a of gw) for (const b of gw)
+    if (a !== b && hav(f, g(a)) < hav(f, g(b)) && hav(g(a), g(b)) > 60e3) {
+      const r = (hav(f, g(a)) + hav(g(a), g(b)) + hav(g(b), t))/D; if (r <= 2.3) pairs.push({via:[a, b], r}); }
+  return [...singles, ...pairs];
+}
+/* 1 when the straight lines from start through a candidate's gateways to the end pass near a trouble spot. */
+function lineHotFn(ctx, hotS){
+  const f = [ctx.from.lat, ctx.from.lon], t = [ctx.to.lat, ctx.to.lon], g = x => [x.lat, x.lon];
+  return c => { const P = [f, ...c.via.map(g), t];
+    for (let i = 0; i < P.length-1; i++) for (let k = 0; k <= 20; k++) { const q = [P[i][0] + (P[i+1][0]-P[i][0])*k/20, P[i][1] + (P[i+1][1]-P[i][1])*k/20];
+      if (hav(q, f) > 70e3 && hav(q, t) > 70e3 && hotS.some(p => hav(p, q) < 45e3)) return 1; }
+    return 0; };
 }
 
 /* Adds an option with no red at t0 when every current option has red. When needAlt, also adds the first
@@ -95,24 +120,11 @@ async function findClear(opts, ctx, t0, say, needAlt = false){
   const hot = [];
   for (const o of opts) { const m = mo(o), sm = simulate(m, t0); m.bins.forEach((b, i) => { if (levelIgnoring(b, sm.bins[i], ctx.ign) >= 3) hot.push(b.P); }); }
   const hotS = hot.filter((_, i) => i % 3 === 0);
-  const D = hav([ctx.from.lat, ctx.from.lon], [ctx.to.lat, ctx.to.lon]);
-  const f = [ctx.from.lat, ctx.from.lon], t = [ctx.to.lat, ctx.to.lon], g = x => [x.lat, x.lon];
-  const ok = x => hav(f, g(x)) > 40e3 && hav(g(x), t) > 40e3 && !hotS.some(p => hav(p, g(x)) < 80e3);
-  const gw = GATEWAYS.filter(ok);
-  const singles = gw.map(x => ({via:[x], r:(hav(f, g(x)) + hav(g(x), t))/D})).filter(c => c.r <= 2.3);
-  const pairs = [];
-  for (const a of gw) for (const b of gw)
-    if (a !== b && hav(f, g(a)) < hav(f, g(b)) && hav(g(a), g(b)) > 60e3) {
-      const r = (hav(f, g(a)) + hav(g(a), g(b)) + hav(g(b), t))/D; if (r <= 2.3) pairs.push({via:[a, b], r}); }
-  // straight lines from start through the gateways to the end; candidates whose lines pass near red go last
-  const lineHot = c => { const P = [f, ...c.via.map(g), t];
-    for (let i = 0; i < P.length-1; i++) for (let k = 0; k <= 20; k++) { const q = [P[i][0] + (P[i+1][0]-P[i][0])*k/20, P[i][1] + (P[i+1][1]-P[i][1])*k/20];
-      if (hav(q, f) > 70e3 && hav(q, t) > 70e3 && hotS.some(p => hav(p, q) < 45e3)) return 1; }
-    return 0; };
+  const lineHot = lineHotFn(ctx, hotS);
   // Adaptive search, three at a time: take the candidates whose straight path stays farthest from known red
   // (shortest first among equals), route them together, run the quick forecast check, and add any red found
   // to the known red before the next batch. Stops at 3 clear routes, or 1 clear route after 60 seconds.
-  let left = [...singles, ...pairs];
+  let left = gatewayCands(ctx, hotS, 80e3);
   const fastest = opts[0].route.minutes, seen = opts.map(o => o.route.P), raws = [], tS = Date.now();
   let calls = 0;
   const clear = () => raws.filter(r => !r.red).length;
@@ -147,4 +159,87 @@ async function findClear(opts, ctx, t0, say, needAlt = false){
   }
   if (best) { best.label = `Fewest warnings · via ${best.via.map(v => v.name.split(",")[0]).join(", ")}`; opts.push(best); }
   return best;
+}
+
+/* ---------- avoid high passes (optional, "Avoid high passes" on the plan form) ---------- */
+const HIGH_FT_DEFAULT = 7000;   // above Donner (I-80), Echo (US-50) and Carson; below the Feather River route and I-80 across Nevada
+const fmtFt = ft => Math.round(ft).toLocaleString("en-US");
+/* Highest point of a prepared route: feet, mile and a name (a known pass within 3 miles, else the road). */
+function routeSummit(route){
+  if (route.summit) return route.summit;
+  const z = route.zf; let k = -1;
+  for (let i = 0; i < z.length; i++) if (!isNaN(z[i]) && (k < 0 || z[i] > z[k])) k = i;
+  if (k < 0) return route.summit = {ft:NaN, mile:0, name:""};
+  const near = (route.passes || []).filter(h => Math.abs(route.d[h.at] - route.d[k]) < 3*M_PER_MI)[0];
+  const name = near ? near.p.name.replace(/\b\w+/g, w => w[0] + w.slice(1).toLowerCase()) : (route.N[k] || "").split(",")[0];
+  return route.summit = {ft:z[k], mile:route.d[k]/M_PER_MI, P:route.P[k], name};
+}
+/* Quick elevation check of a raw route: samples about every 400 m (stored highways first, then USGS).
+   A stretch counts as high only when 3 samples in a row are above maxFt, so a road cut doesn't count.
+   Returns the highest such stretch's top in feet (or the route's top when none is high) and the high points. */
+async function screenHigh(raw, maxFt){
+  const shp = raw.shape, pts = [shp[0]]; let acc = 0;
+  for (let i = 1; i < shp.length; i++) { acc += hav(shp[i-1], shp[i]); if (acc >= 400) { pts.push(shp[i]); acc = 0; } }
+  const z = await elevations(pts), ft = Array.from(z, v => v*FT), high = [];
+  let top = -1e9, run = 0;
+  for (let i = 0; i < ft.length; i++) {
+    if (isNaN(ft[i])) { run = 0; continue; }
+    run = ft[i] > maxFt ? run + 1 : 0;
+    const m = i > 0 && i < ft.length-1 ? [ft[i-1], ft[i], ft[i+1]].sort((a, b) => a - b)[1] : ft[i];   // median of 3: no spikes
+    if (!isNaN(m)) top = Math.max(top, m);
+    if (run >= 3) high.push(pts[i]);
+  }
+  return {top, high};
+}
+/* When every option crosses a summit above ctx.maxFt, look through the gateway towns for a route that stays
+   below it, however much longer (up to 2.6 times the fastest time). Adds it as an option.
+   Returns {o, found} (o = the low option, or the lowest one found when none stays below), or null. */
+async function findLow(opts, ctx, say){
+  const maxFt = ctx.maxFt; if (!maxFt) return null;
+  watchAdds(opts, ctx);
+  const top = o => routeSummit(o.route).ft;
+  const ok = opts.find(o => !(top(o) > maxFt)); if (ok) return {o:ok, found:true, already:true};
+  // high places already known: gateways within 30 km are skipped, routes whose line passes near them go last
+  const hotS = [];
+  for (const o of opts) o.route.zf.forEach((z, i) => { if (z > maxFt && i % 20 === 0) hotS.push(o.route.P[i]); });
+  const lineHot = lineHotFn(ctx, hotS);
+  let left = gatewayCands(ctx, hotS, 30e3);
+  const fastest = opts[0].route.minutes, seen = opts.map(o => o.route.P), raws = [];
+  let calls = 0;
+  while (left.length && calls < 18 && !raws.some(r => !r.high)) {
+    left.forEach(c => c.lh = lineHot(c)); left.sort((a, b) => (a.lh - b.lh) || (a.r - b.r));
+    const batch = left.splice(0, 3); calls += batch.length;
+    say(`Looking for a route below ${fmtFt(maxFt)} ft… checked ${calls}`);
+    const got = await Promise.all(batch.map(async c => {
+      const locs = [{lat:ctx.from.lat, lon:ctx.from.lon}, ...c.via.map(v => ({lat:v.lat, lon:v.lon, type:"through"})), {lat:ctx.to.lat, lon:ctx.to.lon}];
+      try { return {raw:(await routeRaw(locs, ctx.costing))[0], via:c.via}; } catch (e) { return null; }
+    }));
+    for (const g of got) {
+      if (!g || g.raw.minutes > fastest*2.6) continue;
+      if ([...seen, ...raws.map(r => r.raw.shape)].some(sh => overlap(g.raw.shape, sh) > .8)) continue;
+      let s; try { s = await screenHigh(g.raw, maxFt); } catch (e) { continue; }
+      hotS.push(...s.high.filter((_, i) => i % 5 === 0));
+      raws.push({...g, top:s.top, high:s.high.length > 0});
+    }
+  }
+  raws.sort((a, b) => (a.high - b.high) || (a.high ? a.top - b.top : a.raw.minutes - b.raw.minutes));
+  console.info("hodios-low tried", calls, "kept", raws.map(r => `${r.via.map(v => v.name.split(",")[0]).join("+")} ${Math.round(r.raw.minutes)}min top=${Math.round(r.top)}`).join(" | "));
+  const r = raws[0], lowest = Math.min(...opts.map(top));
+  if (!r || (r.high && r.top > lowest - 300)) return {o:null, found:false};   // nothing meaningfully lower than what's shown
+  const via = r.via.map(v => v.name.split(",")[0]).join(", ");
+  const o = await evaluate(r.raw, ctx, `Below ${fmtFt(maxFt)} ft · via ${via}`, r.via, say);
+  const found = !(top(o) > maxFt);
+  if (!found) o.label = `Lowest passes · via ${via}`;
+  if (!found && top(o) > lowest - 300) return {o:null, found:false};
+  opts.push(o); return {o, found};
+}
+/* One line on the high-pass search for the status bar, or "" when the option is off. */
+function lowNote(opts, maxFt){
+  if (!maxFt) return "";
+  const {o, found, already} = opts.low || (o => ({o, found:!!o, already:true}))(opts.find(x => !(routeSummit(x.route).ft > maxFt))), k = o ? opts.indexOf(o) + 1 : 0;
+  const s = o && routeSummit(o.route);
+  if (found && already) return `Route ${k} stays below ${fmtFt(maxFt)} ft (highest point ${fmtFt(s.ft)} ft).`;
+  if (found) return `Route ${k} stays below ${fmtFt(maxFt)} ft (highest point ${fmtFt(s.ft)} ft${s.name ? ", " + s.name : ""}); showing it.`;
+  const lo = opts.reduce((a, b) => routeSummit(a.route).ft <= routeSummit(b.route).ft ? a : b), ls = routeSummit(lo.route);
+  return `No route below ${fmtFt(maxFt)} ft found for this trip. The lowest is Route ${opts.indexOf(lo) + 1}, topping out at ${fmtFt(ls.ft)} ft${ls.name ? " (" + ls.name + ")" : ""}.`;
 }

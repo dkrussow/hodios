@@ -123,6 +123,10 @@
       <label class="check"><input type="checkbox" id="trailer"> Towing a trailer</label>
       <label class="check" title="Grades matter most when towing. Off: Hodios looks at weather and services only."><input type="checkbox" id="grades"> Check grades</label>
     </div>
+    <div class="vehrow lowrow">
+      <label class="check" title="Look for a route whose highest point stays below the height you pick, even if it is longer. Routes still show every pass."><input type="checkbox" id="lowpass"> Avoid high passes</label>
+      <label>Stay below<select id="lowpass-ft"><option value="5000">5,000 ft</option><option value="6000">6,000 ft</option><option value="7000" selected>7,000 ft</option><option value="8000">8,000 ft</option></select></label>
+    </div>
     <div class="row">
       <div class="from-cell"><label>From<input id="from" list="from-list" placeholder="City or address; blank = my location" autocomplete="off"><datalist id="from-list"></datalist></label>
         <button class="btn ghost sm" type="button" id="here">📍 Start from my current location</button></div>
