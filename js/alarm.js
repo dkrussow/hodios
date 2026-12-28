@@ -54,13 +54,14 @@
     const r = lastCheck = await checkI80();
     if (!chk.checked) { res.hidden = true; return; }
     if (!r.ok) {
-      res.innerHTML = `<b class=closed>Couldn't check I-80</b>: Caltrans didn't answer (${esc(r.err)}). This doesn't mean it's open. <button type=button class=linkbtn id=i80-again>Try again</button> or see <a href="https://quickmap.dot.ca.gov/" target=_blank rel=noopener>QuickMap</a>.`;
-      el("i80-again").onclick = runCheck; return;
+      res.innerHTML = `<b class=closed>Couldn't check I-80</b>: Caltrans didn't answer (${esc(r.err)}). This doesn't mean it's open. <button type=button class=linkbtn id=i80-again>Try again</button> or see <a href="https://quickmap.dot.ca.gov/" target=_blank rel=noopener>QuickMap</a>. ${TOOLS}`;
+      el("i80-again").onclick = runCheck; el("i80-tools").onclick = () => openPopup(null); showRunning(); return;
     }
     const shut = ["East", "West"].filter(k => r.closed[k].length);
     const extra = (r.chains.length ? ` Chain controls ${r.chains.join(", ")} in force.` : "") + (r.trailers ? " Trailers are being turned around." : "");
     if (!shut.length) {
-      res.innerHTML = `<b class=open>I-80 is open</b> at every Caltrans chain-control checkpoint (as of ${tm(r.at)}).${esc(extra)} <button type=button class=linkbtn id=i80-again>Check again</button>`;
+      res.innerHTML = `<b class=open>I-80 is open</b> at every Caltrans chain-control checkpoint (as of ${tm(r.at)}).${esc(extra)} <button type=button class=linkbtn id=i80-again>Check again</button> ${TOOLS}`;
+      el("i80-tools").onclick = () => openPopup(null);
     } else {
       res.innerHTML = `<b class=closed>I-80 is closed</b>: ${esc(shut.map(k => dirLine(r, k)).join("; "))}.${esc(extra)} <button type=button class=linkbtn id=i80-alert>Alert me when it opens</button> <a href="alarm-help.html">Phone setup</a> <button type=button class=linkbtn id=i80-again>Check again</button>`;
       el("i80-alert").onclick = () => openPopup(r);
@@ -69,6 +70,7 @@
     el("i80-again").onclick = runCheck;
     showRunning();
   }
+  const TOOLS = `<button type=button class=linkbtn id=i80-tools>Test alarm or stop one</button>`;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"}[c]));
 
   /* ---------- GitHub: start, list and stop the alarm job ---------- */
@@ -117,14 +119,18 @@
 
   function openPopup(r){
     last = document.activeElement;
-    const shut = ["East", "West"].filter(k => r.closed[k].length);
-    el("al-title").textContent = shut.length === 2 ? "I-80 is closed both ways" : `I-80 is closed ${shut[0].toLowerCase()}bound`;
-    el("al-where").replaceChildren(...shut.map(k => Object.assign(document.createElement("li"), {textContent:dirLine(r, k)})));
-    const want = shut.length === 2 ? "both" : shut[0].toLowerCase();
+    // r is null when opened for a test or to stop an alarm while I-80 isn't closed (or couldn't be checked)
+    const shut = r && r.ok ? ["East", "West"].filter(k => r.closed[k].length) : [];
+    el("al-title").textContent = !shut.length ? "Reopen alarm" : shut.length === 2 ? "I-80 is closed both ways" : `I-80 is closed ${shut[0].toLowerCase()}bound`;
+    el("al-where").replaceChildren(...(shut.length ? shut.map(k => Object.assign(document.createElement("li"), {textContent:dirLine(r, k)})) :
+      [Object.assign(document.createElement("li"), {textContent:"I-80 isn't closed right now, so there's nothing to watch. You can send a test alarm or stop a running one here."})]));
+    box.querySelector(".al-dir").hidden = !shut.length; el("al-go").hidden = !shut.length;
+    el("al-close").textContent = shut.length ? "Not now" : "Close";
+    const want = shut.length === 2 ? "both" : shut.length ? shut[0].toLowerCase() : "both";
     for (const i of box.querySelectorAll("input[name=al-dir]")) i.checked = i.value === want;
     el("al-setup").hidden = !!getKey(); el("al-keylink").href = KEY_URL;
     el("al-go").disabled = false; msg.textContent = "";
-    box.hidden = false; el("al-go").focus();
+    box.hidden = false; (shut.length ? el("al-go") : el("al-test")).focus();
     showRunning(); clearInterval(poll); poll = setInterval(showRunning, 15000);
   }
   function close(){ box.hidden = true; clearInterval(poll); if (last && last.focus) last.focus(); }
