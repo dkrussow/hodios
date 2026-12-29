@@ -179,6 +179,12 @@ canvas#profile{touch-action:pan-y}
 .driver .stop .tx{min-width:0}
 .driver .btn.go{font-size:1.05rem;padding:14px 18px;min-height:52px}
 .driver .row .btn.go{padding:10px 14px;min-height:44px}
+/* Driver mode: Next clean bathroom button and its list (clean chains marked in teal) */
+.driver .loo-btn{width:100%;font-size:1.3rem;min-height:60px;background:#1a211e;color:#eef3f0;border:2px solid #4fb39a}
+.driver .loo-btn[aria-expanded="true"]{background:#4fb39a;color:#0f1412}
+.driver .stop.loo small{white-space:normal}
+.driver .stop.loo.t1{box-shadow:inset 4px 0 0 #4fb39a}
+.driver .loo-msg{margin:0;padding:12px 14px;background:#1a211e;border-radius:12px;color:#c4d0ca;font-size:1.05rem}
 .driver .d-wake{display:flex;gap:10px;align-items:center;font-size:1.1rem;color:#c4d0ca;flex-wrap:wrap}
 .driver .d-wake input{width:26px;height:26px}
 .driver .d-wake span{font-size:.95rem;color:#ffb36b}
