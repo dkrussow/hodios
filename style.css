@@ -323,6 +323,11 @@ canvas#profile{touch-action:pan-y}
 .verdict li.vi mark:not(.m2):not(.m3){font-weight:500;padding:0 2px}
 .verdict li.vi .vw{grid-column:2;color:var(--muted);font-size:.85em}
 
+/* driver mode: battery shortcut by Go to / Skip / Nearest; the select fills the button so a tap opens the phone's number wheel */
+.o-batt{order:-1;flex:1 1 100%;justify-content:center;position:relative;display:inline-flex;align-items:center;gap:8px;border:2px solid #2dd4bf!important;color:#eef3f0!important;background:transparent!important}
+.o-batt{white-space:nowrap}.o-batt span{font-weight:800;font-size:1.15em}.o-batt small{opacity:.75;font-size:.7em;text-transform:none;letter-spacing:0;font-weight:500}
+.o-batt.set{background:#0d948833!important}
+.o-batt select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
 /* Driver mode on the trip page: filled like Share plan, next to it, and larger */
 .btn.drive-big{font-size:1.25rem;padding:14px 26px;min-height:54px}
 @media (max-width:560px){.btn.drive-big{flex:1 1 auto}}
