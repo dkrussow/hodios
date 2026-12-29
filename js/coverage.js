@@ -1,7 +1,7 @@
 /* Hodios cell coverage: 4G LTE coverage tiles built from the FCC National Broadband Map (data/cell/).
    Each 1-degree tile holds 100 x 100 cells of 0.01 degree (about 1 km), 2 bits each:
    0 no data (outside the states we have), 1 no signal, 2 signal outdoors only, 3 signal in a moving car.
-   Dave (Dec 29): 30 mi or more with no signal = Minor (20 in bad weather or after dark); over 50 mi in bad weather or after dark = Caution.
+   Dave (Dec 29): 30 mi or more with no signal = Minor (20 in bad weather or after dark); Caution at 30 mi in bad weather (snow, NWS alerts, heavy rain), over 50 mi after dark.
    index.json says whose coverage each tile shows: tiles listed in "vz" come from Verizon's own files, the rest
    from all carriers combined (states without a Verizon file yet). Rebuild the tiles to swap data. */
 "use strict";
@@ -76,8 +76,8 @@ function cellLevel(veh, b, bad){
   if (!b.cg) return {lv:0, why:[], scored:0};
   const strict = !!bad, bf = BAD_F[bad] || 1;
   const lim = CELL_LIM.map((x, i) => strict ? Math.max(CELL_FLOOR[i], x*bf) : x);
-  // over 50 mi in bad weather or after dark = Caution (Dave, Dec 29)
-  const len = b.cg.len, lv = strict && len > CELL_LIM[1] ? 2 : len >= lim[0] ? 1 : 0;
+  // Caution (Dave, Dec 29): 30 mi or more in bad weather (snow, NWS alerts, heavy rain), over 50 mi after dark
+  const len = b.cg.len, lv = (bad === "weather" && len >= CELL_LIM[0]) || (bad === "dark" && len > CELL_LIM[1]) ? 2 : len >= lim[0] ? 1 : 0;
   const who = cellWho(b.P[0], b.P[1]);
   const why = lv ? [`${len.toFixed(0)} mi with no cell signal (${who})` + (strict ? (bad === "dark" ? ", stricter after dark" : ", stricter in bad weather") : "")] : [];
   return {lv, why, scored:lv};
