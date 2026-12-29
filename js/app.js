@@ -92,7 +92,7 @@ function verdictLine(it){
   const li = document.createElement("li");
   if (it.lv == null) { li.textContent = it.text; return li; }
   li.className = "vi l" + it.lv;
-  const lab = Object.assign(document.createElement("span"), {className:"vl", textContent:LEVEL[it.lv] + ":"});
+  const lab = Object.assign(document.createElement("span"), {className:"vl", textContent:LEVEL[it.lv]});
   li.append(lab, " ");
   const why = document.createElement("span"); why.className = "vwhy";
   it.why.forEach((w, j) => { const m = w.match(/^(.*?)\s*(\([^)]*\))?$/), mk = Object.assign(document.createElement("mark"), {textContent:m[1]});
@@ -158,7 +158,7 @@ function renderAll(){
   $("#p-dur").textContent = fmtDur(sim.hours); $("#dur").textContent = fmtDur(sim.hours);
   $("#p-when").textContent = `driving, no stops · leave ${fmtT(sim.t0, false)} ${new Date(sim.t0).toLocaleDateString("en-US", {weekday:"short"})} → arrive ${fmtT(sim.arrive, false)} ${new Date(sim.arrive).toLocaleDateString("en-US", {weekday:"short"})}`;
   const sb = shortBriefing(m, sim);
-  $("#verdict").className = "panel verdict l" + sb.lv + " hl-" + (/^[abcd]$/.test(Q.get("hl")) ? Q.get("hl") : "a");   // ?hl=b|c|d previews the other highlight styles
+  $("#verdict").className = "panel verdict l" + sb.lv;
   const gaps = m.gaps || [];
   const many = (S.opts || []).length > 1, rn = `Route ${(S.sel || 0) + 1}`;
   $("#v-title").textContent = (sb.lv >= 0 ? "Recommended: " : "") + (sb.lv < 0 ? (gaps.length ? "Forecast data missing" : "Beyond the forecast") : sb.lv >= 3 ? (sb.fixed ? "Long gaps on this route" : "Don't go at this time") : sb.lv === 2 ? "Go with caution" : gaps.length ? "Looks OK, but some data is missing" : "Good to go") + (many ? ` on ${rn}` : "");

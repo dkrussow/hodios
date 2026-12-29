@@ -276,7 +276,7 @@ canvas#profile{touch-action:pan-y}
 @media (orientation:landscape) and (max-height:500px){.o-card{max-height:60%;left:auto;width:min(420px,55%)}}
 @media (max-width:480px){#o-vtitle{display:none}.o-vtop{gap:6px}.o-vtop .btn.sm{padding:6px 10px}}
 
-/* verdict box: highlight what set Caution / Warning, keep where and when quiet. Styles: hl-a box (default), hl-b text, hl-c marker, hl-d two-line */
+/* verdict box: a level pill (red Warning, yellow Caution), the reasons that set it in boxes, then where and when in quiet text below */
 .verdict{--hl3:#c2410c;--hl3bg:rgba(224,123,26,.14);--hl2:#8a6d00;--hl2bg:rgba(201,162,39,.16)}
 [data-theme="dark"] .verdict{--hl3:#f5a25d;--hl3bg:rgba(240,140,60,.16);--hl2:#e9c46a;--hl2bg:rgba(233,196,106,.14)}
 .v-routes{margin:2px 0 8px;font-size:.92rem;color:var(--muted)}
@@ -284,22 +284,14 @@ canvas#profile{touch-action:pan-y}
 .v-routes .vr b{font-weight:700;color:var(--fg)}
 .v-routes .vr.l0 span{color:var(--lv0)} [data-theme="dark"] .v-routes .vr.l0 span{color:#6cc28a}
 .v-routes .vr.l2 span{color:var(--hl2)} .v-routes .vr.l3 span{color:var(--hl3)}
-.verdict li.vi .vl{font-weight:700}
-.verdict li.vi .vw,.verdict li.vi small{color:var(--muted);font-size:.88em}
-.verdict li.vi mark{background:none;color:inherit}
-.verdict.hl-a li.vi mark{display:inline-block;margin:1px 0;padding:0 7px;border-radius:6px;font-weight:600}
-.verdict.hl-a li.l3 mark{color:var(--hl3);background:var(--hl3bg);box-shadow:inset 0 0 0 1px var(--hl3)} .verdict.hl-a li.l2 mark{color:var(--hl2);background:var(--hl2bg);box-shadow:inset 0 0 0 1px var(--hl2)}
-.verdict.hl-a li.l3 .vl{color:var(--hl3)} .verdict.hl-a li.l2 .vl{color:var(--hl2)}
-.verdict.hl-b li.vi mark{font-weight:700} .verdict.hl-b li.l3 mark{color:var(--hl3)} .verdict.hl-b li.l2 mark{color:var(--hl2)}
-.verdict.hl-a li.vi small,.verdict.hl-b li.vi small{display:none} .verdict.hl-a li.vi .sep{display:none} .verdict.hl-a li.vi .vwhy{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:baseline}
-.verdict.hl-c li.vi mark{font-weight:600;padding:0 2px}
-.verdict.hl-c li.l3 mark{background:linear-gradient(transparent 45%,var(--hl3bg) 45%,var(--hl3bg) 92%,transparent 92%);box-shadow:inset 0 -2px 0 var(--hl3)}
-.verdict.hl-c li.l2 mark{background:linear-gradient(transparent 45%,var(--hl2bg) 45%,var(--hl2bg) 92%,transparent 92%);box-shadow:inset 0 -2px 0 var(--hl2)}
-.verdict.hl-d ul#v-lines{list-style:none;padding-left:0}
-.verdict.hl-d li.vi{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:baseline;margin:6px 0}
-.verdict.hl-d li.vi .vl{font:700 .72rem var(--display);letter-spacing:.08em;text-transform:uppercase;color:#fff;border-radius:99px;padding:2px 8px;grid-row:span 2}
-.verdict.hl-d li.l3 .vl{background:var(--lv3)} .verdict.hl-d li.l2 .vl{background:var(--lv2)}
-.verdict.hl-d li.vi mark{font-weight:700} .verdict.hl-d li.l3 mark{color:var(--hl3)} .verdict.hl-d li.l2 mark{color:var(--hl2)}
-.verdict.hl-d li.vi small{display:none} .verdict.hl-d li.vi .vw{grid-column:2;font-size:.85em}
-.verdict li.vi .sep{color:var(--muted)}
-.verdict.hl-d li:not(.vi){margin-left:18px}
+.verdict ul#v-lines{list-style:none;padding-left:0}
+.verdict ul#v-lines li:not(.vi){margin-left:18px;list-style:disc}
+.verdict li.vi{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:baseline;margin:6px 0}
+.verdict li.vi .vl{font:700 .72rem var(--display);letter-spacing:.08em;text-transform:uppercase;border-radius:99px;padding:2px 8px;grid-row:span 2;align-self:start;margin-top:4px}
+.verdict li.l3 .vl{background:var(--lv3);color:#fff} .verdict li.l2 .vl{background:var(--lv1);color:#1d2420}
+.verdict li.vi .vwhy{display:flex;flex-wrap:wrap;gap:4px}
+.verdict li.vi .sep,.verdict li.vi small{display:none}
+.verdict li.vi mark{display:inline-block;padding:0 7px;border-radius:6px;font-weight:600;background:none;color:inherit}
+.verdict li.l3 mark{color:var(--hl3);background:var(--hl3bg);box-shadow:inset 0 0 0 1px var(--hl3)}
+.verdict li.l2 mark{color:var(--hl2);background:var(--hl2bg);box-shadow:inset 0 0 0 1px var(--hl2)}
+.verdict li.vi .vw{grid-column:2;color:var(--muted);font-size:.85em}
