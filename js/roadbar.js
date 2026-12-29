@@ -141,6 +141,7 @@ setInterval(() => {
 /* ---------- colored reason text on the information cards ---------- */
 /* Class for one reason: "wc" chains (yellow), "w2" caution (orange), "w3" warning (red), "" plain. */
 function whyClass(w, veh, lv = 0){
+  const f = fireClass(w); if (f != null) return f;
   if (/Truck chain requirement|doubles turned around|chains required on vehicles over/i.test(w)) return "";
   if (/\bclosed\b|held at|traffic held|turned around|never with|don't go|Heavy snow|Freezing rain|Blizzard|Ice Storm|Snow Squall|Dust Storm Warning|Extreme Cold Warning|Flash Flood Warning|Avalanche Warning|Avalanche danger (warning|high|extreme)|fire on the route|Snow or ice on a|Poor conditions on a/i.test(w)) return "w3";
   if (/chain|\bR-?[123]\b|traction tires|traction devices/i.test(w)) return "wc";
@@ -154,4 +155,9 @@ function whyClass(w, veh, lv = 0){
   if (lv >= 2 && /mi between|gas stations? in|no cell signal|hospital/i.test(w) && !/notice only/.test(w)) return "w" + lv;
   return "";
 }
-const whySpan = (w, veh, lv) => { const c = whyClass(w, veh, lv); return c ? `<span class="wt ${c}">${w}</span>` : w; };
+/* Fires: within 1 mile of the route is a Warning (red text); farther is Minor (plain). Each gets a Watch Duty link. */
+function fireClass(w){ const x = w.match(/ fire (on the route|(\d+(?:\.\d+)?) mi from the route)/); if (!x) return null;
+  return x[2] == null || +x[2] <= FIRE_MI[0] ? "w3" : ""; }
+const WATCH_DUTY = "https://app.watchduty.org/";
+const whySpan = (w, veh, lv) => { const f = fireClass(w), c = f ?? whyClass(w, veh, lv), t = c ? `<span class="wt ${c}">${w}</span>` : w;
+  return f == null ? t : `${t} <a class="wd-link" href="${WATCH_DUTY}" target="_blank" rel="noopener" title="Open Watch Duty and search for ${w.split(" fire ")[0].replace(/"/g, "")}">Watch Duty ↗</a>`; };

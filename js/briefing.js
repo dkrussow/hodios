@@ -7,7 +7,7 @@ const fmtDur = h => { const m = Math.round(h*60); return `${Math.floor(m/60)} h 
 const uniq = a => [...new Set(a)];
 /* Merge "Gusts N mph ..." reasons into one line with the highest gust. */
 function tidy(why){
-  why = mergeChains(why);
+  why = mergeFires(mergeChains(why));
   const lag = why.filter(w => /in of snow in the last 24/.test(w));
   why = why.filter(w => !/in of snow in the last 24/.test(w));
   if (lag.length) why.unshift(`${Math.max(...lag.map(w => +w.match(/\d+/)[0]))} in of snow in the last 24 hr; road may still be covered`);
@@ -22,6 +22,18 @@ function tidy(why){
   return [...rest, `Gusts to ${mx} mph${cross ? " crosswind" : head ? " headwind" : ""}`];
 }
 
+/* A fire is reported once per mile with a slightly different distance ("5-3 fire 0.9 mi", "0.7 mi"…): keep one line per fire, the closest. */
+const FIRE_RX = /^(.+?) fire (on the route|(\d+(?:\.\d+)?) mi from the route)(.*)$/;
+function mergeFires(why){
+  const best = new Map(), out = [];
+  for (const w of why) {
+    const x = w.match(FIRE_RX); if (!x) { out.push(w); continue; }
+    const d = x[3] == null ? 0 : +x[3], o = best.get(x[1]);
+    if (!o) { best.set(x[1], {d, w, at:out.length}); out.push(null); } else if (d < o.d) { o.d = d; o.w = w; }
+  }
+  for (const o of best.values()) out[o.at] = o.w;
+  return out;
+}
 /* Caltrans lists every checkpoint of one chain control (Drum, Yuba Gap, Kingvale… Truckee): one line per status,
    "Caltrans chain control R-2, Drum to Truckee (9 checkpoints, reported 12:11 PM)", trucks on their own plain line. */
 function mergeChains(why){
