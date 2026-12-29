@@ -80,7 +80,8 @@ function drawMap(){
     const full = a.type === "closure" && a.kind === "Full", col = a.type === "chains" ? "#1f5fbf" : full ? "#c0392b" : "#e07b1a";
     const txt = a.type === "chains" ? `Chain control ${a.status} at ${a.place}: ${a.text}` :
       a.text ? `${a.src}: ${a.text}` : `${a.kind} closure near ${a.place} (${a.work}), ${fmtT(a.start)} to ${isFinite(a.end) ? fmtT(a.end) : "until further notice"}`;
-    mapMarks.push(L.circleMarker(a.type === "chains" ? a.p : a.a, {radius:7, color:"#fff", weight:2, fillColor:col, fillOpacity:1}).bindTooltip("Caltrans: " + txt).addTo(map)); }
+    mapMarks.push((a.type === "chains" ? L.marker(a.p, {icon:L.divIcon({className:"", html:'<span class="chain-pin" aria-hidden="true">❄</span>', iconSize:[20, 20], iconAnchor:[10, 10]}), keyboard:false})
+      : L.circleMarker(a.a, {radius:7, color:"#fff", weight:2, fillColor:col, fillOpacity:1})).bindTooltip("Caltrans: " + txt).addTo(map)); }
   if (typeof hazardLayers === "function") for (const l of hazardLayers(route)) mapMarks.push(l.addTo(map));
   mapMarks.push(L.circleMarker(route.P[0], {radius:7, color:"#1f6f5c", fillOpacity:1}).addTo(map));
   mapMarks.push(L.circleMarker(route.P[route.P.length-1], {radius:7, color:"#1d2420", fillOpacity:1}).addTo(map));
