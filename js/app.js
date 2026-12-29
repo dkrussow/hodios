@@ -340,6 +340,7 @@ function renderDriver(){
     $("#d-ahead").prepend(d);
   }
   if (typeof renderStops === "function") renderStops(route, m.bins[k].from);
+  if (typeof renderLoo === "function") renderLoo(route, m, live, m.bins[k].from);
   if (typeof renderOasisDriver === "function") renderOasisDriver(k, live, here);
   const cv = $("#d-prof"), sub = {...route};
   drawProfile(cv, route, m, live, "combined", "fill", [], m.bins[k].from);
