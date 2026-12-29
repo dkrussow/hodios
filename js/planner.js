@@ -43,7 +43,7 @@ function buildModel(route, wx, veh){
     const mid = (a+b) >> 1, mile = d[mid]/M_PER_MI;
     let wp = wx.pts[0]; for (const p of wx.pts) if (Math.abs(p.mile-mile) < Math.abs(wp.mile-mile)) wp = p;
     const noZ = zmax < -1e8;   // no elevation for this mile (USGS didn't answer): grade unknown, snow assumed
-    const ag = veh.noGrade ? 0 : Math.abs(g), gl = Math.min(veh.gradeMax ?? 3, ag >= veh.grade[2] ? 3 : ag >= veh.grade[1] ? 2 : ag >= veh.grade[0] ? 1 : 0);   // steep grades are a Warning only when towing
+    const ag = Math.abs(g), gl = gradeLevel(veh, ag);
     const av = (wx.avy || []).find(z => P[mid][0] >= z.bbox[0] && P[mid][0] <= z.bbox[1] && P[mid][1] >= z.bbox[2] && P[mid][1] <= z.bbox[3] && inPoly(P[mid], z.polys)) || null;
     // never-road: a trailer never crosses CA-108 Sonora Pass, even with grade checks off
     const never = veh.trailer && NEVER_TRAILER.some(r => inBox(P[mid], r.box) && (!r.road || r.road.test(route.N[mid] || ""))) ? NEVER_TRAILER.find(r => inBox(P[mid], r.box)).name : null;
@@ -60,6 +60,12 @@ function buildModel(route, wx, veh){
   return {bins, wx, veh, wxEnd, gaps:dataGaps(route, wx, bins), per, sup, cell, haz:route.haz || null, baseSec: bins.reduce((x, b) => x + b.sec, 0)};
 }
 
+/* Grade level for one mile. Towing, or "Check grades" ticked: the vehicle's steps (towing 5/6/8%, others 6/8/10%).
+   Any other vehicle (grades not checked): steeper than 10% is a yellow notice only; nothing below that counts. */
+function gradeLevel(veh, ag){
+  if (veh.noGrade) return ag > 10 ? 1 : 0;
+  return Math.min(veh.gradeMax ?? 3, ag >= veh.grade[2] ? 3 : ag >= veh.grade[1] ? 2 : ag >= veh.grade[0] ? 1 : 0);
+}
 /* Roads a trailer must never use (Dave's never-roads). box = [latMin, latMax, lonMin, lonMax]. */
 const NEVER_TRAILER = [{name:"CA-108 Sonora Pass", box:[38.22, 38.40, -119.85, -119.55], road:/108|Sonora/i}];
 const inBox = (p, b) => p[0] >= b[0] && p[0] <= b[1] && p[1] >= b[2] && p[1] <= b[3];

@@ -115,11 +115,11 @@ function routeWhy(m, sim){
 /* Popup for one mile of the shown route: its level and every reason, weather and support. */
 function whyHTML(i){
   const b = S.m.bins[i], r = S.sim.bins[i], lv = r.nodata ? -1 : Math.max(r.cl, b.gl), why = tidy(r.why || []).map(w => w.replace(/^Support: /, ""));
-  if (b.gl >= 2) why.push(`${Math.abs(b.grade).toFixed(1)}% grade`);
+  if (b.gl >= 2 || (b.gl && S.m.veh.noGrade)) why.push(`${Math.abs(b.grade).toFixed(1)}% grade`);
   if (b.sv && !why.some(w => /gas|charger|hospital/.test(w))) why.push(supportTxt(b, b.mile).replace(/<[^>]+>/g, ""));
   if (b.cv != null && !why.some(w => /cell signal/.test(w))) why.push(cellTxt(b));
   return `<b>Mile ${b.mile.toFixed(0)}${b.wp.place ? " near " + b.wp.place : ""}</b> · reached ${fmtT(r.t, false)}<br>` +
-    `<span class="lv l${lv}">${lv < 0 ? "No data" : LEVEL[lv]}</span><ul style="margin:6px 0 0;padding-left:16px">${why.map(w => `<li>${w}</li>`).join("") || "<li>Nothing of note</li>"}</ul>`;
+    `<span class="lv l${lv}">${lv < 0 ? "No data" : LEVEL[lv]}</span><ul style="margin:6px 0 0;padding-left:16px">${why.map(w => `<li>${typeof whySpan === "function" ? whySpan(w, S.m.veh, lv) : w}</li>`).join("") || "<li>Nothing of note</li>"}</ul>`;
 }
 function selectOption(k){
   const o = S.opts[k]; S.sel = k; S.route = o.route; S.wx = o.wx; S.fitted = true; S.view = null; S.detail = null; S.cursor = null;
@@ -139,6 +139,7 @@ function renderAll(){
   $("#v-pill").className = "lv l" + sb.lv; $("#v-pill").textContent = sb.lv < 0 ? "No data" : LEVEL[sb.lv];
   $("#v-lines").replaceChildren(...sb.lines.map(t => Object.assign(document.createElement("li"), {textContent:t})),
     ...gaps.map(t => Object.assign(document.createElement("li"), {className:"gap", textContent:"Not checked: " + t})));
+  if (typeof renderRoadBar === "function") renderRoadBar($("#v-road"), $("#v-sites"), false);
   $("#v-sugg").replaceChildren(...suggestions(m, sim, S.best).map(t => Object.assign(document.createElement("li"), {textContent:t})));
   // a long day (over 10 h of driving with no stops): offer to plan it as two days, each with its own weather
   if (sim.hours > 10 && !S.trip && S.lastPts && !Q.get("fixture")) {
@@ -299,7 +300,8 @@ function renderDriver(){
   $("#d-ahead").replaceChildren(...ahead.slice(0, 4).map(a => {
     const d = document.createElement("div"); d.className = "row";
     d.innerHTML = `<i style="background:${colOf(a.lv)}"></i><span></span><b></b>`;
-    d.querySelector("span").textContent = `${LEVEL[a.lv]}: ` + (tidy(a.why).filter(w => !/^NWS/.test(w)).sort((x, y) => /closed|held|turned around|never with/i.test(y) - /closed|held|turned around|never with/i.test(x)).slice(0, 2).join(", ") || "nothing significant") + ` · ${a.b.wp.place || ""}`;
+    const top = tidy(a.why).filter(w => !/^NWS/.test(w)).sort((x, y) => /closed|held|turned around|never with/i.test(y) - /closed|held|turned around|never with/i.test(x)).slice(0, 2);
+    d.querySelector("span").innerHTML = `${LEVEL[a.lv]}: ` + (top.map(w => typeof whySpan === "function" ? whySpan(w, m.veh, a.lv) : w).join(", ") || "nothing significant") + ` · ${a.b.wp.place || ""}`;
     d.querySelector("b").textContent = `${fmtT(a.t, false)}`;
     return d; }));
   if (route.svc) {
@@ -317,6 +319,7 @@ function renderDriver(){
   if (typeof renderOasisDriver === "function") renderOasisDriver(k, live, here);
   const cv = $("#d-prof"), sub = {...route};
   drawProfile(cv, route, m, live, "combined", "fill", [], m.bins[k].from);
+  if (typeof renderRoadBar === "function") renderRoadBar($("#d-road"), $("#d-sites"), true);
 }
 /* Keep the screen on in driver mode (Screen Wake Lock: Chrome and Android, Safari on iOS 16.4+). On by default; the
    choice is kept on the device. The browser drops the lock when the page is hidden, so it is taken again on return. */
@@ -350,7 +353,7 @@ $("#d-ref").addEventListener("click", async () => {
   const b = $("#d-ref"); b.disabled = true; b.textContent = "Refreshing…";
   try {
     GRID_CACHE.clear && GRID_CACHE.clear();
-    const wx = await fetchWeather(S.route); S.wx = wx; if (S.opts && S.opts[S.sel]) await ensureAdv(S.opts[S.sel], true); if (S.opts && S.opts[S.sel]) { S.opts[S.sel].wx = wx; await ensureHaz(S.opts[S.sel], true); } if (S.opts && S.opts[S.sel]) { S.opts[S.sel].wx = wx; S.opts[S.sel].models = {}; }
+    const wx = await fetchWeather(S.route); S.wx = wx; if (S.opts && S.opts[S.sel]) await Promise.all(S.opts.map(o => ensureAdv(o, true))); if (S.opts && S.opts[S.sel]) { S.opts[S.sel].wx = wx; await ensureHaz(S.opts[S.sel], true); } if (S.opts && S.opts[S.sel]) { S.opts[S.sel].wx = wx; S.opts[S.sel].models = {}; }
     S.now = Date.now(); replan(S.sim ? S.sim.t0 : null); renderDriver();
   } catch (e) { $("#d-age").textContent = "Couldn't refresh (no signal?). Try again in a few minutes."; b.textContent = "Refresh forecast"; b.disabled = false; return; }
   b.textContent = "Refresh forecast"; b.disabled = false; renderAge();

@@ -269,3 +269,18 @@ canvas#profile{touch-action:pan-y}
 .o-card .bad{color:#ef6b5b}
 @media (orientation:landscape) and (max-height:500px){.o-card{max-height:60%;left:auto;width:min(420px,55%)}}
 @media (max-width:480px){#o-vtitle{display:none}.o-vtop{gap:6px}.o-vtop .btn.sm{padding:6px 10px}}
+/* road bar: a road closed or chain control in force on the route (js/roadbar.js) */
+.roadbar{background:#f2c230;color:#1b1600;border-radius:10px;padding:10px 14px;margin:10px 0;box-shadow:0 1px 0 rgba(0,0,0,.15)}
+.roadbar .rb-head{font:700 1.02rem var(--display,inherit);letter-spacing:.02em}
+.roadbar ul{margin:6px 0 0;padding-left:18px} .roadbar li{margin:2px 0}
+.roadbar p{margin:8px 0 0} .roadbar a,.roadbar a:visited{color:#1b1600 !important;font-weight:600;text-decoration:underline}
+.roadbar .btn{background:#1b1600;color:#f2c230;border-color:#1b1600;margin-left:4px}
+.roadbar .rb-new{display:inline-block;background:#c0392b;color:#fff;font:700 .7rem var(--mono,monospace);padding:1px 5px;border-radius:4px;vertical-align:1px}
+.rb-sites a,.d-sites a{color:inherit;text-decoration:underline}
+.driver .roadbar{font-size:1.15rem;padding:14px;margin:0} .driver .roadbar .rb-head{font-size:1.35rem}
+.driver .roadbar .btn{font-size:1.05rem;padding:10px 14px}
+.driver .d-sites{margin:0;color:#c4d0ca;font-size:1rem}
+/* reason text on the information cards: chains yellow, what made it Caution orange, Warning red; the rest plain */
+.wt{font-weight:600} .wt.wc{color:#8a6d00} .wt.w2{color:#b85c00} .wt.w3{color:#b3261e}
+:root[data-theme="dark"] .wt.wc,.driver .wt.wc{color:#f2c94c} :root[data-theme="dark"] .wt.w2,.driver .wt.w2{color:#f39a4a} :root[data-theme="dark"] .wt.w3,.driver .wt.w3{color:#ff7a6b}
+:root[data-theme] .leaflet-popup .wt.wc{color:#8a6d00} :root[data-theme] .leaflet-popup .wt.w2{color:#b85c00} :root[data-theme] .leaflet-popup .wt.w3{color:#b3261e}
