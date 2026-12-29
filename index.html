@@ -149,6 +149,7 @@
   <section id="out" hidden style="display:grid;gap:16px">
     <article class="panel verdict" id="verdict">
       <div class="toolbar"><h2 id="v-title"></h2><span class="lv" id="v-pill"></span></div>
+      <p class="v-routes" id="v-routes" hidden></p>
       <ul id="v-lines"></ul>
       <div class="roadbar" id="v-road" role="status" hidden></div>
       <p class="note rb-sites" id="v-sites" hidden></p>
@@ -232,6 +233,7 @@
         <button class="btn" type="button" id="best">Best time</button>
         <button class="btn ghost" type="button" id="now">Leave now</button>
         <button class="btn ghost" type="button" id="reselect">Find a route with no warnings</button>
+        <button class="btn ghost" type="button" id="drive2">Driver mode</button>
       </div>
       <fieldset class="ignore" id="ignore"><legend>When finding a route, ignore warnings for</legend></fieldset>
       <details><summary>Best time options</summary>

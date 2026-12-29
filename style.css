@@ -301,3 +301,24 @@ canvas#profile{touch-action:pan-y}
 .o-use{background:#0d9488!important;border-color:#0d9488!important;color:#fff!important}
 .o-flash{margin:0 0 6px;padding:4px 8px;border-radius:8px;background:#0d948833;color:#5eead4;font-weight:700}.o-flash.bad{background:#c0392b33;color:#ff8a7a}
 .o-pop .o-btns{margin-top:6px}.o-pop .o-num{min-width:20px;height:20px;font-size:.8rem}
+
+/* verdict box: a level pill (red Warning, yellow Caution), the reasons that set it in boxes, then where and when in quiet text below */
+.verdict{--hl3:#c2410c;--hl3bg:rgba(224,123,26,.14);--hl2:#8a6d00;--hl2bg:rgba(201,162,39,.16)}
+[data-theme="dark"] .verdict{--hl3:#f5a25d;--hl3bg:rgba(240,140,60,.16);--hl2:#e9c46a;--hl2bg:rgba(233,196,106,.14)}
+.v-routes{margin:2px 0 8px;font-size:.92rem;color:var(--muted)}
+.v-routes .vr{display:inline;text-align:left;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer} .v-routes .vr:hover span{text-decoration:underline}
+.v-routes .vr b{font-weight:700;color:var(--fg)}
+.v-routes .vr.l0 span{color:var(--lv0)} [data-theme="dark"] .v-routes .vr.l0 span{color:#6cc28a}
+.v-routes .vr.l2 span{color:var(--hl2)} .v-routes .vr.l3 span{color:var(--hl3)}
+.verdict ul#v-lines{list-style:none;padding-left:0}
+.verdict ul#v-lines li:not(.vi){margin-left:18px;list-style:disc}
+.verdict li.vi{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:baseline;margin:6px 0}
+.verdict li.vi .vl{font:700 .72rem var(--display);letter-spacing:.08em;text-transform:uppercase;border-radius:99px;padding:2px 8px;grid-row:span 2;align-self:start;margin-top:4px}
+.verdict li.l3 .vl{background:var(--lv3);color:#fff} .verdict li.l2 .vl{background:var(--lv1);color:#1d2420}
+.verdict li.vi .vwhy{display:flex;flex-wrap:wrap;gap:4px}
+.verdict li.vi .sep,.verdict li.vi small{display:none}
+.verdict li.vi mark{display:inline-block;padding:0 7px;border-radius:6px;font-weight:600;background:none;color:inherit}
+.verdict li.vi mark.m3{color:var(--hl3);background:var(--hl3bg);box-shadow:inset 0 0 0 1px var(--hl3)}
+.verdict li.vi mark.m2{color:var(--hl2);background:var(--hl2bg);box-shadow:inset 0 0 0 1px var(--hl2)}
+.verdict li.vi mark:not(.m2):not(.m3){font-weight:500;padding:0 2px}
+.verdict li.vi .vw{grid-column:2;color:var(--muted);font-size:.85em}
