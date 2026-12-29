@@ -2,7 +2,7 @@
    a Google Sheet through a small Apps Script web app (tools/oasis-notes.gs). Read on load, kept on the phone for
    offline use; notes written without signal wait in a queue and go out later. */
 "use strict";
-const NOTES_URL_DEF = "";   // the family sheet's web app address (anyone who reads this public file could read and add notes); also settable per phone
+const NOTES_URL_DEF = "https://script.google.com/macros/s/AKfycby_dBWuUFklK6lZ3-ydrYRmC7z-GnwfXvehjre6Z0nMyeLn9gipxaHLU_R3sXc9UTsp/exec";   // the family sheet's web app address (anyone who reads this public file could read and add notes); also settable per phone
 const NOTE_FLAGS = [["lit", "Well lit at night"], ["lounge", "Lounge or indoor restroom"], ["walk", "Nice place to walk"], ["late", "Food open late"],
   ["fenced", "Fenced or isolated lot"], ["broken", "Broken stalls"], ["busy", "Often busy"]];
 const LOO_ICON = (() => {   // Lorelie's Loo Review: gold award rosette with the sparkle bowl (Dave's pick, option A)
