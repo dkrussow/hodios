@@ -3,12 +3,15 @@ name: Oasis charger list
 # Runs when the builder changes, or by hand from the Actions tab.
 on:
   workflow_dispatch:
-  schedule: [{cron: "17 11 * * 1"}]   # Mondays ~3 AM Pacific: new sites, closures, places
+  schedule:
+    - cron: "17 11 * * 1"   # Mondays ~3 AM Pacific: new sites, closures, places
   push:
     paths: ["tools/oasis_sites.py", ".github/workflows/oasis-sites.yml"]
 permissions:
   contents: write
-concurrency: {group: oasis-sites-${{ github.ref }}, cancel-in-progress: true}
+concurrency:
+  group: oasis-sites-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
