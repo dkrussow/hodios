@@ -1,0 +1,24 @@
+name: Oasis charger list
+# Rebuilds data/chargers.json (Tesla Superchargers in the western states + Dave's places within half a mile).
+# Runs when the builder changes, or by hand from the Actions tab.
+on:
+  workflow_dispatch:
+  push:
+    paths: ["tools/oasis_sites.py", ".github/workflows/oasis-sites.yml"]
+permissions:
+  contents: write
+concurrency: {group: oasis-sites, cancel-in-progress: true}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python3 tools/oasis_sites.py data/chargers.json
+      - name: Commit the list
+        run: |
+          git config user.name "hodios-bot"; git config user.email "hodios-bot@users.noreply.github.com"
+          git add data/chargers.json
+          git diff --cached --quiet || (git commit -m "Oasis: rebuild charger list" && git push)
