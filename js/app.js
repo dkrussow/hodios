@@ -19,6 +19,7 @@ function vehNow(){ return {...VEH[vehKey()], noGrade: !$("#grades").checked}; }
 function saveVeh(){ store.set("veh", {v:$("#vehicle").value, t:$("#trailer").checked, g:$("#grades").checked}); }
 function syncVehUI(){
   $("#trailer").closest("label").hidden = $("#vehicle").value === "tesla";
+  for (const e of document.querySelectorAll(".oasis-on")) e.hidden = $("#vehicle").value !== "tesla";
   if ($("#vehicle").value === "tesla") $("#trailer").checked = false;
   const g = $("#layers [data-l=grade]"); if (g) g.hidden = !$("#grades").checked;
   if (!$("#grades").checked && S.layer === "grade") { S.layer = "combined"; for (const x of $("#layers").children) x.setAttribute("aria-pressed", x.dataset.l === "combined"); }
@@ -181,6 +182,7 @@ function renderAll(){
   $("#sources").textContent = `Forecast and warnings: National Weather Service, fetched ${fmtT(S.wx.fetchedAt)}. Reopen the page to refresh. ` +
     `Road closures and chain controls: Caltrans (California only for now). Washington passes: WSDOT. Wildfire perimeters: NIFC. Smoke: Open-Meteo air-quality forecast (CAMS). Elevation: USGS 3DEP. Routing, map, gas stations, chargers and hospitals: © OpenStreetMap contributors via Valhalla and Overpass (small rural stations may be missing; call ahead). Travel times assume no stops.`;
   if (typeof renderNav === "function") renderNav();
+  if (typeof renderOasis === "function") renderOasis();
   if (typeof renderFamily === "function" && !$("#fampanel").hidden) renderFamily();
   if (!$("#driver").hidden) renderDriver();
 }
@@ -312,6 +314,7 @@ function renderDriver(){
     $("#d-ahead").prepend(d);
   }
   if (typeof renderStops === "function") renderStops(route, m.bins[k].from);
+  if (typeof renderOasisDriver === "function") renderOasisDriver(k, live, here);
   const cv = $("#d-prof"), sub = {...route};
   drawProfile(cv, route, m, live, "combined", "fill", [], m.bins[k].from);
 }
