@@ -206,8 +206,8 @@ function renderAll(){
         (m.veh.ev ? `fast-charger gap over ${L[0]} mi or ER over 60 mi` : `gas gap over ${L[1]} mi, 2 or fewer stations in 50 mi, or ER over 60 mi`),
         (m.veh.ev ? `charger gap over ${Math.round(L[1])} mi or ER over 100 mi` : `gas gap over ${Math.round(L[2])} mi, 1 or no station in 80 mi, or ER over 100 mi`)]
                                          : ["", "", "", "loading gas stations, chargers and hospitals…"])
-    : S.layer === "wind" ? (wc ? ["gusts under 25 mph", "25–35 mph", "35–50 mph", "over 50 mph, or crosswind 40+"]
-                               : ["gusts under 25 mph", "25 mph and up, wind advisories", "60 mph and up", ""])
+    : S.layer === "wind" ? (wc ? ["gusts under 25 mph", "25–35 mph", "35 mph and up, or crosswind 40+", "60 mph and up, or crosswind over 50"]
+                               : ["calm or light gusts", `${m.veh.ev ? 25 : 35} mph and up, wind advisories`, "60 mph and up, or crosswind over 50", ""])
     : ["clear", "minor", "caution (chain control likely, heavy rain, winter storm warning)", "warning (chains required, road closed, heavy snow)"];
   $("#legend").innerHTML = lg.map((t, i) => t ? `<span><i style="background:${LV_COL[i]}"></i>${t}</span>` : "").join("") +
     (S.layer === "support" && m.cell ? `<span>Cell signal: minor at 30 mi or more without signal (${m.cell.carrier}).</span>` : "") +

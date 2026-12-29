@@ -4,18 +4,21 @@
 const LEVEL = ["Clear","Minor","Caution","Warning"];
 const LV_COL = ["#2e7d32","#c9a227","#e07b1a","#c0392b"], NODATA = "#a3aca7";
 const VEH = {
-  tow:    {label:"Towing a trailer",                    trailer:true,  grade:[5,8,10],  costing:"truck", range:200},
+  tow:    {label:"Towing a trailer",                    trailer:true,  grade:[5,6,8],  costing:"truck", range:200},
   // without a trailer a grade alone is never a Warning (Dave, Dec 29: steeper than 10% = Caution)
   tacoma: {label:"4WD high clearance (Toyota truck)",   trailer:false, grade:[6,8,10], costing:"auto", range:250, gradeMax:2},
   low:    {label:"2WD or low clearance (needs chains)", trailer:false, grade:[6,8,10], costing:"auto", range:300, chains:true, gradeMax:2},
   tesla:  {label:"Electric car",                        trailer:false, grade:[6,8,10], costing:"auto", range:200, ev:true, gradeMax:2},
 };
-/* Wind levels (Dave, Dec 29). Towing: gusts over 50 mph = Warning, 35 to 50 = Caution, 25 to 35 = Minor.
-   Not towing: wind is Minor (gusts 25 mph and up), Caution only for gusts of 60 mph or more. */
-const WIND_STEPS = [25, 35, 50], WIND_CAR = [25, 60], WIND_CROSS = 40;
-function windLevel(veh, gust){
-  if (veh.trailer) return gust > WIND_STEPS[2] ? 3 : gust >= WIND_STEPS[1] ? 2 : gust >= WIND_STEPS[0] ? 1 : 0;
-  return gust >= WIND_CAR[1] ? 2 : gust >= WIND_CAR[0] ? 1 : 0;
+/* Wind levels (Dave, Dec 29, full table answers). cross = the gust blows across the road.
+   Towing: 25 mph Minor, 35 mph Caution (kept, the safer level), over 50 mph or a crosswind of 40+ Caution,
+   60 mph or a crosswind over 50 mph Warning.
+   No trailer: 60 mph or a crosswind over 50 mph Caution; otherwise Minor from 25 mph (electric car) or 35 mph (4WD, 2WD). */
+const WIND_STEPS = [25, 35, 50, 60], WIND_CROSS = [40, 50];
+function windLevel(veh, gust, cross = false){
+  const severe = gust >= WIND_STEPS[3] || (cross && gust > WIND_CROSS[1]);
+  if (veh.trailer) return severe ? 3 : gust >= WIND_STEPS[1] || (cross && gust >= WIND_CROSS[0]) ? 2 : gust >= WIND_STEPS[0] ? 1 : 0;
+  return severe ? 2 : gust >= (veh.ev ? WIND_STEPS[0] : WIND_STEPS[1]) ? 1 : 0;
 }
 const H3 = 3600e3;
 
@@ -68,8 +71,8 @@ function buildModel(route, wx, veh){
   return {bins, wx, veh, wxEnd, gaps:dataGaps(route, wx, bins), per, sup, cell, haz:route.haz || null, baseSec: bins.reduce((x, b) => x + b.sec, 0)};
 }
 
-/* Grade level for one mile. Towing, or "Check grades" ticked: the vehicle's steps (towing: 5% Minor, 8% Caution,
-   steeper than 10% Warning (Dave, Dec 29); others 6% Minor, 8% Caution).
+/* Grade level for one mile. Towing, or "Check grades" ticked: the vehicle's steps (towing: 5% Minor, 6% Caution,
+   steeper than 8% Warning (Dave, Dec 29); others 6% Minor, 8% Caution, never a Warning).
    Any other vehicle (grades not checked): steeper than 10% is a yellow notice only; nothing below that counts. */
 function gradeLevel(veh, ag){
   if (veh.noGrade) return ag > 10 ? 2 : 0;
@@ -157,6 +160,7 @@ function conditions(m, bin, t){
     if (lag) why.push(`${snow24.toFixed(0)} in of snow in the last 24 hr; road may still be covered`);
     if (veh.trailer) { wl = 3; why.push("Chain control likely (trailer: don't go)"); }
     else if (veh.chains) { wl = 3; why.push("Chain control likely (2WD or low clearance: chains required)"); }
+    else if (veh.ev) { wl = 3; why.push("Chain control likely (electric car: Warning)"); }   // Dave, Dec 29: Warning for 2WD and electric, Caution for 4WD
     else { wl = Math.max(wl, 2); why.push("Chain control likely (4WD/AWD OK, slower)"); }
     slow = Math.min(slow, .7);
   } else if (snowHr > 0.02) { wl = Math.max(wl, veh.trailer || veh.chains ? 2 : 1); why.push("Light snow"); slow = Math.min(slow, .85); }   // Caution towing or 2WD (Dave, Dec 29)
@@ -190,10 +194,10 @@ function conditions(m, bin, t){
     if (av.level >= 4 || av.warning) { wl = 3; why.push(`Avalanche danger ${av.warning ? "warning" : av.danger} (${av.name})`); }
     else if (av.level === 3) { wl = Math.max(wl, 1); why.push(`Avalanche danger considerable (${av.name})`); }
   }
-  let lvw = windLevel(veh, gust);
+  let lvw = 0;
   let cross = 0, headw = 0;
   if (dir != null) { const ang = (dir - bin.head) * Math.PI/180; cross = Math.abs(Math.sin(ang)); headw = Math.cos(ang); }
-  if (veh.trailer && gust >= WIND_CROSS && cross > .7) lvw = 3;   // towing: crosswind gusts 40 mph and up = Warning (Dave, Dec 29)
+  lvw = windLevel(veh, gust, cross > .7);
   if (lvw) why.push(`Gusts ${gust.toFixed(0)} mph${cross > .7 ? " crosswind" : headw > .5 ? " headwind" : ""}`);
   wd = Math.max(wd, lvw);
   if (wd >= 3) slow = Math.min(slow, .85);
@@ -224,7 +228,9 @@ function simulate(m, t0){
         r.sg = s.lg; r.se = s.le;
         if (s.scored > r.cl) { r.cl = s.scored; r.why = [...s.why.map(w => "Support: " + w), ...r.why]; } }
       // cell signal (Dave's limits: 30 mi without signal = Caution, over 50 = Warning), tightened the same way
-      if (bin.cg && m.cell) { const k = cellLevel(m.veh, bin, c.cl >= 2 ? "weather" : c.night ? "dark" : null); r.sl = Math.max(r.sl ?? 0, k.lv);
+      // bad weather for cell gaps (Dave, Dec 29): snow, any NWS alert, heavy rain, or weather Caution or worse
+      const wxBad = c.cl >= 2 || c.snowHr > 0.02 || c.rainHr >= .15 || (c.alerts && c.alerts.length);
+      if (bin.cg && m.cell) { const k = cellLevel(m.veh, bin, wxBad ? "weather" : c.night ? "dark" : null); r.sl = Math.max(r.sl ?? 0, k.lv);
         r.sc = k.scored; if (k.scored > r.cl) r.cl = k.scored; if (k.scored) r.why = [...k.why.map(w => "Support: " + w), ...r.why]; }
       parts.weather += mi*W[wcl]; parts.support += mi*(W[r.cl] - W[wcl]); parts.grade += mi*W[Math.max(0, bin.gl - 1)]*.5;
       score += mi*W[r.cl]; if (c.night) nightMi += mi;
