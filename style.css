@@ -322,3 +322,7 @@ canvas#profile{touch-action:pan-y}
 .verdict li.vi mark.m2{color:var(--hl2);background:var(--hl2bg);box-shadow:inset 0 0 0 1px var(--hl2)}
 .verdict li.vi mark:not(.m2):not(.m3){font-weight:500;padding:0 2px}
 .verdict li.vi .vw{grid-column:2;color:var(--muted);font-size:.85em}
+
+/* Driver mode on the trip page: filled like Share plan, next to it, and larger */
+.btn.drive-big{font-size:1.25rem;padding:14px 26px;min-height:54px}
+@media (max-width:560px){.btn.drive-big{flex:1 1 auto}}
