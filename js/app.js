@@ -98,6 +98,7 @@ function verdictLine(it){
   // the reasons that set this level first (same rules as the information cards), two at most; each box takes its own level's color
   const rank = {w3:3, w2:2, wc:2}, cls = w => typeof whyClass === "function" ? whyClass(w, S.m && S.m.veh, it.lv) : "";
   const top = it.why.map((w, j) => ({w, j, c:cls(w)})).sort((a, b) => (rank[b.c] || 0) - (rank[a.c] || 0) || a.j - b.j).slice(0, 2);
+  if (top.length && !rank[top[0].c]) top[0].c = it.lv >= 3 ? "w3" : "w2";   // never leave the pill unexplained: box the first reason in the line's color
   top.forEach(({w, c}, j) => { const m = w.match(/^(.*?)\s*(\([^)]*\))?$/), mk = Object.assign(document.createElement("mark"), {textContent:m[1], className:c ? "m" + (rank[c] || 0) : ""});
     if (j) why.append(Object.assign(document.createElement("span"), {className:"sep", textContent:" · "})); why.append(mk); if (m[2]) why.append(Object.assign(document.createElement("small"), {textContent:" " + m[2]})); });
   li.append(why, " ", Object.assign(document.createElement("span"), {className:"vw", textContent:`${it.where} · ${it.span}`}));
