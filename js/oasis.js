@@ -4,7 +4,7 @@
    such that every arrival keeps the reserve, and a bad day (+20% energy) still arrives with 5%.
    Sites: data/chargers.json (tools/oasis_sites.py: supercharge.info + OpenStreetMap places within half a mile). */
 "use strict";
-const OASIS_DEF = {usable:75, wh70:250, start:90, reserve:10, scale:1, speedAdd:0};
+const OASIS_DEF = {usable:75, wh70:250, start:90, reserve:10, scale:1, cruise:70};
 const OASIS = {
   set(){ return {...OASIS_DEF, ...store.get("oasis", {})}; },
   save(p){ store.set("oasis", {...store.get("oasis", {}), ...p}); },
@@ -14,10 +14,12 @@ const BAD_DAY = 1.2, BAD_MIN = 5, STOP_MIN = 10, NEAR_MI = 3, DETOUR_MPH = 30;
 
 function oasisLoad(){
   if (OASIS.sites) return Promise.resolve(OASIS.sites);
-  return OASIS.loading ||= fetch("data/chargers.json").then(r => r.json()).then(async j => {
+  return OASIS.loading ||= fetch("data/chargers.json").then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(async j => {
+    // clean every field the page shows or computes with: numbers as numbers, ids as text
+    for (const x of j.sites) { x.id = String(x.id); x.kw = +x.kw > 0 ? +x.kw : 150; x.stalls = +x.stalls > 0 ? Math.round(+x.stalls) : null; }
     OASIS.sites = j.sites; OASIS.byId = new Map(j.sites.map(x => [x.id, x]));
     if (typeof notesApply === "function") { notesApply(j.sites, store.get("oasisNotes", [])); notesFetch().then(rows => notesApply(j.sites, rows)); notesFlush(); }
-    return j.sites; });
+    return j.sites; }).catch(e => { OASIS.loading = null; throw e; });   // a failed load is tried again next time
 }
 
 /* Steady-speed Wh/mi on a flat road, 70 °F, no wind, before the owner's scale (about 190 at 55, 250 at 70, 325 at 85 mph). */
@@ -34,18 +36,21 @@ function tempFactor(tF){
 }
 /* Climb energy: about 2,300 kg with family and luggage, 90% drive efficiency up, 60% back down. */
 function climbKwh(dzM){ const e = 2300*9.81*Math.abs(dzM)/3.6e6; return dzM > 0 ? e/.9 : -e*.6; }
+const FT_PER_M = 3.28084;   // route heights (route.zf) are in feet
 
 /* kWh for each 1-mile bin at the hour the plan reaches it. sim = simulate(m, t0). */
 function oasisEnergy(m, route, sim, s = OASIS.set()){
   const zf = route.zf;
   return m.bins.map((b, i) => {
     const r = sim.bins[i] || {}, mi = b.to - b.from;
-    const mph = Math.min(80, mi/(b.sec/3600) || 60) + s.speedAdd;
-    const air = Math.max(0, mph + (r.wind || 0)*(r.headw || 0));          // head or tail wind changes the drag part
+    // Valhalla's freeway speeds run low (about 62 mph on I-5): on freeway-speed miles use the speed you actually drive
+    const vRoute = Math.min(80, mi/(b.sec/3600) || 60), mph = vRoute >= 55 ? Math.max(vRoute, s.cruise) : vRoute;
+    const hw = (r.wind || 0)*(r.headw || 0);
+    const air = Math.max(0, mph + (hw < 0 ? hw*.5 : hw));          // headwind counts in full, tailwind only half (safety)
     const drag = 0.032*(air*air - mph*mph);
     let wh = (whFlat(mph, s) + drag) * tempFactor(r.tF) * ((r.rainHr > .01 || r.snowHr > .02 || r.ice > 0) ? 1.10 : 1);
     const za = zf[b.a], zb = zf[b.b];
-    const climb = isNaN(za) || isNaN(zb) ? 0 : climbKwh(zb - za);
+    const climb = isNaN(za) || isNaN(zb) ? 0 : climbKwh((zb - za)/FT_PER_M);
     return {kwh: Math.max(0, wh*mi/1000*s.scale + climb), mi, tF:r.tF, climb};
   });
 }
@@ -83,6 +88,8 @@ function siteNow(site){ return OASIS.sites && OASIS.byId ? OASIS.byId.get(site.i
 function niceMin(site){
   site = siteNow(site); let b = 0; const k = new Set((site.places || []).map(p => p.k));
   if (k.has("food")) b += 3; if (k.has("coffee") || k.has("restroom") || k.has("hotel")) b += 2; if (k.has("store")) b += 1;
+  if (site.kw >= 325) b += 3;                       // Dave: fastest chargers first
+  if (site.stalls >= 40) b += 2; else if (site.stalls >= 16) b += 1;   // big sites: less waiting, usually better amenities
   if (site.rating) b += (site.rating - 3)*2.5;     // family stars: a 5-star site is worth up to 10 min in all
   return Math.min(10, b);
 }
@@ -94,11 +101,11 @@ function oasisPlan(route, energy, cands, opt = {}){
   const bins = energy.length, miles = route.miles;
   const atMile = mi => { const i = Math.max(0, Math.min(bins, Math.round(mi / (miles/bins)))); return cum[i]; };
   const m0 = opt.fromMile || 0, skip = opt.skip || new Set();
-  const pts = [{mile:m0, start:true}, ...cands.filter(c => c.mile > m0 + .5 && !skip.has(c.id)), {mile:miles, end:true}];
+  const pts = [{mile:m0, start:true}, ...cands.filter(c => c.mile > m0 + .5 && !skip.has(c.id) && c.status !== "CLOSED_TEMP"), {mile:miles, end:true}];
   pts.forEach((p, i) => { p.e = atMile(p.mile); p.det = (p.off || 0)*0.25;   // detour: about 0.25 kWh per mile off the road, each way
-    const prev = pts.slice(1, -1).filter(q => q !== p);
+    const prev = pts.slice(1, -1).filter(q => q !== p && Math.abs(q.mile - p.mile) > 1);   // a second listing at the same place is not a backup
     p.gap = prev.length ? Math.min(...prev.map(q => Math.abs(q.mile - p.mile))) : 999;
-    p.need = p.end ? Math.max(floor, 10) : reserveAt(p.gap, floor); });
+    p.need = p.end ? Math.max(10, s.reserve) : reserveAt(p.gap, floor); });   // the slider is for charging stops; the destination keeps the usual floor
   // DP: best[i][soc] = least minutes to arrive at point i with that whole-percent charge
   const N = pts.length, INF = 1e9, best = pts.map(() => new Float64Array(101).fill(INF)), from = pts.map(() => new Array(101).fill(null));
   best[0][Math.round(start)] = 0;
@@ -106,7 +113,7 @@ function oasisPlan(route, energy, cands, opt = {}){
     for (let a = 0; a <= 100; a++) {
       const t0 = best[i][a]; if (t0 >= INF) continue;
       const p = pts[i], deps = p.start ? [a] : [];
-      if (!p.start) for (let d = Math.max(a, 50); d <= 100; d += 5) deps.push(d);
+      if (!p.start) for (let d = Math.max(a + 5, 50); d <= 100; d += 5) deps.push(d);
       for (const dep of deps) {
         const cm = p.start ? 0 : chargeMin(a, dep, p.kw, U) + STOP_MIN + 2*p.off/DETOUR_MPH*60 - niceMin(p);
         for (let j = i + 1; j < N; j++) {
@@ -118,13 +125,18 @@ function oasisPlan(route, energy, cands, opt = {}){
       }
     }
   }
-  let ba = -1, bt = INF; for (let a = 0; a <= 100; a++) if (best[N-1][a] < bt - 1e-9 || (best[N-1][a] === bt && a > ba)) { bt = best[N-1][a]; ba = a; }
-  if (ba < 0) return {stops:[], ok:false, arrive:null, why:"No set of Superchargers on this route keeps the reserve. Start fuller or lower the arrival target."};
+  let ba = -1, bt = INF; for (let a = 0; a <= 100; a++) if (best[N-1][a] < INF && (best[N-1][a] < bt - 1e-9 || (best[N-1][a] === bt && a > ba))) { bt = best[N-1][a]; ba = a; }
+  if (ba < 0) {
+    let g = 0, ga = null, gb = null; for (let i = 1; i < N; i++) if (pts[i].mile - pts[i-1].mile > g) { g = pts[i].mile - pts[i-1].mile; ga = pts[i-1]; gb = pts[i]; }
+    const gtxt = g > 120 ? ` The longest stretch with no Supercharger is ${g.toFixed(0)} mi (${ga.start ? "from here" : oesc0(ga.name)} to ${gb.end ? "the destination" : oesc0(gb.name)}).` : "";
+    return {stops:[], ok:false, arrive:null, cands, pts, gap:g, why:"No set of Superchargers on this route keeps the reserve and a bad-day margin." + gtxt + " Start fuller, lower the arrival target, or pick another route."};
+  }
   const stops = []; let j = N - 1, a = ba;
   while (from[j][a]) { const f = from[j][a]; if (!pts[f.i].start) stops.unshift({site:pts[f.i], mile:pts[f.i].mile, arrive:f.a, depart:f.dep, min:Math.round(f.min)}); j = f.i; a = f.a; }
   return {stops, ok:true, arrive:ba, cands, pts};
 }
 
+const oesc0 = t => String(t ?? "").replace(/,\s*[A-Z]{2}\b.*/, "");
 /* Everything for one route and departure: energy, nearby sites, the plan. */
 async function oasisForRoute(m, route, sim, opt){
   const sites = await oasisLoad();
@@ -138,7 +150,7 @@ const KW_CLASS = kw => kw >= 325 ? "fast" : kw >= 250 ? "std" : "slow";    // go
 if (typeof module !== "undefined") module.exports = {whFlat, tempFactor, climbKwh, oasisEnergy, oasisAlong, oasisPlan, chargeMin, carKw, reserveAt, KW_CLASS};
 
 /* ---------- trip page: settings, the stops card and map dots ---------- */
-const PLACE_ICON = {food:"🌮", coffee:"☕", store:"🛒", restroom:"🚻", hotel:"🏨", park:"🌳"};
+const PLACE_ICON = {food:"🍴", coffee:"☕", store:"🛒", restroom:"🚻", hotel:"🏨", park:"🌳"};
 const oesc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;"}[c]));
 
 /* The few places worth a chip: Dave's food first, then coffee, Walmart/Target, a restroom, a hotel. */
@@ -146,7 +158,7 @@ function topPlaces(site, n = 4){
   const order = {food:0, coffee:1, store:2, restroom:3, hotel:4, park:5};
   return (site.places || []).slice().sort((a, b) => order[a.k] - order[b.k] || a.mi - b.mi).slice(0, n);
 }
-function chipsHTML(site, n){ return topPlaces(site, n).map(p => `<span class="o-chip">${PLACE_ICON[p.k] || ""} ${oesc(p.n)} <small>${p.mi.toFixed(1)} mi</small></span>`).join(""); }
+function chipsHTML(site, n){ return topPlaces(site, n).map(p => `<span class="o-chip">${p.f === "t" || /taco|burrito/i.test(p.n) ? "🌮" : PLACE_ICON[p.k] || ""} ${oesc(p.n)} <small>${p.mi.toFixed(1)} mi</small></span>`).join(""); }
 function oasisOn(){ const v = document.getElementById("vehicle"), o = document.getElementById("oasis"); return v && o && v.value === "tesla" && o.checked; }
 
 (function wireOasis(){
@@ -159,7 +171,10 @@ function oasisOn(){ const v = document.getElementById("vehicle"), o = document.g
   $o("o-res").addEventListener("change", () => { OASIS.save({reserve:+$o("o-res").value}); again(); });
   $o("o-notes-url").value = store.get("oasisNotesUrl", typeof NOTES_URL_DEF === "string" ? NOTES_URL_DEF : "");
   $o("o-notes-url").addEventListener("change", () => { const u = $o("o-notes-url").value.trim();
-    if (!u || /^https:\/\/script\.google(usercontent)?\.com\//.test(u)) { store.set("oasisNotesUrl", u); OASIS.loading = null; OASIS.sites = null; again(); } });
+    const ok = !u || /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u);
+    $o("o-notes-msg").textContent = ok ? (u ? "Family notes address saved." : "") : "That isn't the web app address. In Apps Script use Deploy → New deployment → Web app and copy the URL that ends in /exec.";
+    if (ok) { store.set("oasisNotesUrl", u); OASIS.loading = null; OASIS.sites = null; again(); } });
+  $o("o-cruise").value = String(s.cruise); $o("o-cruise").addEventListener("change", () => { OASIS.save({cruise:+$o("o-cruise").value}); again(); });
   $o("o-wh").addEventListener("change", () => { const v = +$o("o-wh").value; if (v >= 150 && v <= 450) { OASIS.save({wh70:v}); again(); } });
 })();
 
@@ -167,7 +182,7 @@ let oasisLayer = [], oasisSeq = 0;
 async function renderOasis(){
   const card = document.getElementById("oasis-card"), seq = ++oasisSeq;
   for (const l of oasisLayer) l.remove(); oasisLayer = [];
-  if (!oasisOn() || !S.route || S.trip) { card.hidden = true; S.oasis = null; return; }   // multi-day trips: one section at a time later
+  if (!oasisOn() || !S.route) { card.hidden = true; S.oasis = null; return; }   // multi-day trips: this day's section, from Battery at start
   card.hidden = false; document.getElementById("o-sum").textContent = "Working out stops…";
   let plan;
   try { plan = await oasisForRoute(S.m, S.route, S.sim); }
@@ -187,8 +202,8 @@ async function renderOasis(){
   // map: every Supercharger near the route as a small dot by speed, planned stops as big red numbered dots with names
   if (typeof map === "undefined" || !map) return;
   const planned = new Set(plan.stops.map(s => s.site.id));
-  for (const c of plan.cands) if (!planned.has(c.id)) oasisLayer.push(L.circleMarker([c.lat, c.lon], {radius:5, color:"#0f1412", weight:1.5, fillColor:{fast:"#e9c46a", std:"#5aa0ff", slow:"#8d9a94"}[KW_CLASS(c.kw)], fillOpacity:1})
-      .bindTooltip(`${oesc(c.name)} · ${c.kw || "?"} kW · ${c.stalls || "?"} stalls · mile ${c.mile.toFixed(0)}`).addTo(map));
+  for (const c of plan.cands) if (!planned.has(c.id)) oasisLayer.push(L.circleMarker([c.lat, c.lon], {radius:5, color:"#0f1412", weight:1.5, fillColor:c.status === "CLOSED_TEMP" ? "#3a3f3c" : {fast:"#e9c46a", std:"#5aa0ff", slow:"#8d9a94"}[KW_CLASS(c.kw)], fillOpacity:1})
+      .bindTooltip(`${oesc(c.name)} · ${c.kw} kW · ${c.stalls || "?"} stalls · mile ${c.mile.toFixed(0)}${c.status === "CLOSED_TEMP" ? " · temporarily closed" : ""}`).addTo(map));
   plan.stops.forEach((s, i) => oasisLayer.push(L.marker([s.site.lat, s.site.lon], {icon:L.divIcon({className:"o-pin", html:`<span>${i + 1}</span>`, iconSize:[26, 26], iconAnchor:[13, 13]})})
       .bindTooltip(oesc(s.site.name.replace(/, [A-Z]{2}\b/, "")), {permanent:true, direction:"right", offset:[12, 0], className:"o-label"}).addTo(map)));
 }
@@ -209,209 +224,269 @@ const OD = {reserve:null, now:null, skip:new Set(), plan:null, k:0, here:null, m
 const $id = id => document.getElementById(id);
 const SEARCH = [
   ["tesla", "Tesla station by name"], ["Taco Bell"], ["Del Taco"], ["In-N-Out"], ["A&W"], ["Panda Express"],
-  ["taco", "Taco or burrito shop"], ["veg", "Vegetarian-friendly"], ["burger", "Burger with veggie options"], ["Panera"], ["Noodles & Company"],
-  ["Round Table"], ["Starbucks"], ["Walmart"], ["Target"], ["Costco"], ["restroom", "Restroom or rest area"], ["hotel", "Hotel"], ["park", "Park to walk"],
+  ["taco", "Taco, burrito or Mexican"], ["veg", "Vegetarian-friendly"], ["burger", "Burger with veggie options"], ["Panera"], ["Noodles & Company"],
+  ["Round Table"], ["Starbucks"], ["Walmart"], ["Target"], ["Costco"], ["restroom", "Restroom, rest area or travel center"], ["hotel", "Hotel"], ["park", "Park to walk"],
   ["fast", "Fastest chargers (325 kW+)"], ["loo4", "Lorelie's Loo Review 4+"], ["safe4", "Safety 4+"], ["rated4", "Family favorites (4+ stars)"], ["note", "Family notes contain…"],
 ];
-const VEG_BURGER = /habit|burger king|carl'?s|red robin|five guys|shake shack/i;
+const VEG_BURGER = /habit burger|\bthe habit\b|burger king|carl'?s|red robin|five guys|shake shack/i;
+/* Tesla spells street types out ("Bernard Drive"), supercharge.info abbreviates ("Bernard Dr"): compare in one form. */
+const ABBR = {drive:"dr", avenue:"ave", av:"ave", street:"st", road:"rd", lane:"ln", boulevard:"blvd", parkway:"pkwy", highway:"hwy", hiway:"hwy", place:"pl",
+  court:"ct", circle:"cir", center:"ctr", centre:"ctr", north:"n", south:"s", east:"e", west:"w", mount:"mt", saint:"st", freeway:"fwy", expressway:"expy", way:"way"};
+const normWords = t => String(t || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean).map(w => ABBR[w] || w);
+function nameHit(site, q){
+  const want = normWords(q); if (!want.length) return false;
+  const have = new Set(normWords([site.name, site.host, site.city, site.addr].join(" ")));
+  return want.every(w => have.has(w) || [...have].some(h => h.startsWith(w) && w.length >= 3));
+}
+const isTaco = p => p.k === "food" && (p.f === "t" || /taco|burrito|taqueria|chipotle|qdoba|rubio|baja fresh|el pollo loco/i.test(p.n));
 function siteMatches(site, q, name){
-  const P = site.places || [];
-  if (q === "tesla") return name && site.name.toLowerCase().includes(name.toLowerCase());
+  site = siteNow(site); const P = site.places || [];
+  if (q === "tesla") return nameHit(site, name);
   if (q === "fast") return site.kw >= 325;
   if (q === "loo4") return site.loo >= 4; if (q === "safe4") return site.safe >= 4; if (q === "rated4") return site.rating >= 4;
-  if (q === "note") return name && (site.notes || []).some(n => String(n.text).toLowerCase().includes(name.toLowerCase()));
-  if (q === "restroom") return P.some(p => p.k === "restroom") ;
+  if (q === "note") return !!name && (site.notes || []).some(n => String(n.text).toLowerCase().includes(name.toLowerCase()));
+  if (q === "restroom") return P.some(p => p.k === "restroom") || /lounge/i.test(site.host || "");
   if (q === "hotel" || q === "park") return P.some(p => p.k === q);
-  if (q === "taco") return P.some(p => p.k === "food" && /taco|burrito|taqueria|del taco|chipotle|qdoba/i.test(p.n));
+  if (q === "taco") return P.some(isTaco);
   if (q === "burger") return P.some(p => VEG_BURGER.test(p.n));
-  if (q === "veg") return P.some(p => p.k === "food" && !/taco bell|del taco|in-n-out|a&w|burger king|carl/i.test(p.n) && !/taco|burrito/i.test(p.n));
+  if (q === "veg") return P.some(p => p.f === "v" || /panera|noodles|mod pizza|blaze pizza/i.test(p.n));
   return P.some(p => p.n.toLowerCase() === q.toLowerCase());
 }
 function placeFor(site, q){
-  const P = site.places || [];
-  const f = P.find(p => q === "restroom" ? p.k === "restroom" : q === "hotel" || q === "park" ? p.k === q : q === "taco" ? /taco|burrito|taqueria|chipotle|qdoba/i.test(p.n) : q === "burger" ? VEG_BURGER.test(p.n) : p.n.toLowerCase() === q.toLowerCase());
-  return f ? `${f.n} ${f.mi.toFixed(1)} mi` : "";
+  site = siteNow(site); const P = site.places || [];
+  const f = P.find(p => q === "restroom" ? p.k === "restroom" : q === "hotel" || q === "park" ? p.k === q : q === "taco" ? isTaco(p) : q === "burger" ? VEG_BURGER.test(p.n)
+    : q === "veg" ? p.f === "v" || /panera|noodles|mod pizza|blaze pizza/i.test(p.n) : p.n.toLowerCase() === q.toLowerCase());
+  return f ? `${f.n} ${f.mi.toFixed(1)} mi` : q === "restroom" && /lounge/i.test(site.host || "") ? "Tesla lounge" : "";
 }
 
-/* The plan as it stands now: from the start, or re-planned from here when "Battery now" or the slider changed it. */
-async function odPlan(){
-  const s = OASIS.set(), opt = {reserve: OD.reserve ?? s.reserve, skip:OD.skip};
-  if (OD.now) { opt.fromMile = OD.now.mile; opt.start = OD.now.soc; }
+/* Battery % at a mile on a plan (start, minus energy, plus each charge; a stop behind you counts as charged). */
+function socAt(plan, mile, start, m0){
+  const s = OASIS.set(), E = plan.energy, per = S.route.miles/E.length;
+  let soc = start, mm = m0;
+  const used = (a, b) => { let k = 0; for (let i = Math.floor(a/per); i < Math.min(E.length, Math.floor(b/per)); i++) k += E[i].kwh; return k/s.usable*100; };
+  for (const st of plan.stops) { if (st.mile > mile || st.mile < m0) continue; soc = st.depart; mm = st.mile; }
+  return Math.max(0, soc - used(mm, mile));
+}
+/* Where the battery is now: "Battery now" carried forward if set, else the trip plan's estimate. Then plan the rest from here. */
+async function odPlan(mile){
+  const s = OASIS.set();
   const sites = await oasisLoad(), energy = S.oasis && S.oasis.energy || oasisEnergy(S.m, S.route, S.sim);
   const cands = S.oasis && S.oasis.cands || oasisAlong(S.route, sites);
-  const p = oasisPlan(S.route, energy, cands, opt); p.energy = energy; p.cands = cands; return p;
+  const base = S.oasis && S.oasis.ok ? S.oasis : null;
+  let soc, from;
+  if (OD.now && OD.now.mile <= mile + .5) { soc = socAt({energy, stops:[]}, mile, OD.now.soc, OD.now.mile); from = "now"; }
+  else if (base) { soc = socAt(base, mile, s.start, 0); from = "plan"; }
+  else { soc = socAt({energy, stops:[]}, mile, s.start, 0); from = "start"; }
+  soc = Math.round(soc);
+  const p = oasisPlan(S.route, energy, cands, {reserve: OD.reserve ?? s.reserve, skip:OD.skip, fromMile:mile, start:soc});
+  p.energy = energy; p.cands = cands; p.socNow = soc; p.socFrom = from; return p;
 }
-/* Planned battery at a mile, from the plan (start, minus energy, plus each charge). */
-function socAt(plan, mile){
-  const s = OASIS.set(), E = plan.energy, per = S.route.miles/E.length;
-  let soc = OD.now ? OD.now.soc : s.start, m0 = OD.now ? OD.now.mile : 0;
-  const used = (a, b) => { let k = 0; for (let i = Math.floor(a/per); i < Math.min(E.length, Math.floor(b/per)); i++) k += E[i].kwh; return k/s.usable*100; };
-  for (const st of plan.stops) { if (st.mile > mile) break; soc = st.depart; m0 = st.mile; }
-  return Math.max(0, soc - used(m0, mile));
+const odRes = () => OD.reserve ?? OASIS.set().reserve;
+function odSliderHTML(){
+  return `<label class="o-slide"><span>Arrive with at least <b id="o-resv">${odRes()}%</b></span>
+    <input type="range" id="o-res-slide" min="10" max="50" step="5" value="${odRes()}" aria-label="Arrive with at least"></label>`;
 }
-async function renderOasisDriver(k, live, here){
-  const box = $id("d-oasis"); OD.k = k; OD.here = here; OD.live = live;
-  if (!oasisOn() || !S.route || S.trip) { box.hidden = true; return; }
-  const plan = OD.plan = await odPlan(), mile = S.m.bins[k].from;
-  box.hidden = false;
-  const next = plan.stops.find(st => st.mile >= mile - .3);
-  const etaAt = mi => { const i = S.m.bins.findIndex(b => b.to >= mi); return live.bins[Math.max(0, i)]?.t; };
-  if (!plan.ok) { box.innerHTML = `<div class="o-next"><div class="o-lab">CHARGING</div><div class="o-big1">No safe plan</div><p>${oesc(plan.why)}</p>${odControls()}</div>`; odWire(); return; }
-  if (!next) { box.innerHTML = `<div class="o-next"><div class="o-lab">NO MORE CHARGING NEEDED</div><div class="o-big1">Arrive with ${plan.arrive}%</div>${odControls()}</div>`; odWire(); return; }
-  const n = plan.stops.indexOf(next) + 1, togo = Math.max(0, next.mile - mile), eta = etaAt(next.mile);
-  // backup: the nearest other site before the stop, for a bad day
-  const backup = plan.cands.filter(c => c.mile > mile + 2 && c.mile < next.mile - 3 && c.id !== next.site.id).sort((a, b) => b.mile - a.mile)[0];
-  const tight = next.arrive < (OD.reserve ?? OASIS.set().reserve) + 5;
-  box.innerHTML = `<div class="o-next">
-    <div class="o-lab">NEXT CHARGE</div>
-    <button type="button" class="o-name" data-open="${oesc(next.site.id)}"><span class="o-num">${n}</span>${oesc(next.site.name)}</button>
-    <div class="o-row"><span class="o-mi">${togo.toFixed(0)} mi</span><span class="o-kw ${KW_CLASS(next.site.kw)}">${next.site.kw || "?"} kW · ${next.site.stalls || "?"} stalls</span></div>
-    <div class="o-row"><span>Arrive <b class="o-arr ${next.arrive < 15 ? "low" : ""}">${next.arrive}%</b></span><span class="o-eta">${eta ? "about " + fmtT(eta, false) : ""}</span></div>
-    <label class="o-slide"><span>Arrive with at least <b id="o-resv">${OD.reserve ?? OASIS.set().reserve}%</b></span>
-      <input type="range" id="o-res-slide" min="10" max="50" step="5" value="${OD.reserve ?? OASIS.set().reserve}" aria-label="Arrive with at least"></label>
-    ${typeof ratingHTML === "function" && siteNow(next.site).notes ? ratingHTML(next.site) : ""}
-    <div class="o-chips">${chipsHTML(next.site, 4)}</div>
-    <div class="o-btns"><a class="btn go" target="_blank" rel="noopener" href="${goToLink({lat:next.site.lat, lon:next.site.lon})}">Go to</a>
-      <button class="btn ghost" type="button" id="o-skip">Skip</button><button class="btn ghost o-nearest" type="button" id="o-near">⚡ Nearest</button></div>
-  </div>
-  <div class="o-make ${tight ? "warn" : ""}"><b>Can I make it?</b> ${tight ? "Only just" : "Yes"}, with about ${next.arrive}%${backup ? `. If the A/C or heater runs hard or the wind picks up: backup <b>${oesc(backup.name)}</b>, ${(next.mile - backup.mile).toFixed(0)} mi sooner.` : "."}</div>
-  <div id="o-nearlist"></div>
-  <button type="button" class="o-mini" id="o-mini" aria-label="Open the charging map">${miniMap(plan, mile)}</button>
-  <table class="o-rest">${plan.stops.filter(st => st.mile > next.mile).slice(0, 3).map(st => `<tr><td>${plan.stops.indexOf(st) + 1} ${oesc(st.site.name)}</td><td>mile ${st.mile.toFixed(0)}</td><td>${st.arrive}%</td></tr>`).join("")}
-    <tr><td>Arrive ${oesc(oPl(S.route.to) || "destination")}</td><td>mile ${S.route.miles.toFixed(0)}</td><td>${plan.arrive}%</td></tr></table>
-  ${odControls()}`;
+function odBtnsHTML(next){
+  return `<div class="o-btns">${next ? `<a class="btn go" target="_blank" rel="noopener" href="${goToLink({lat:next.site.lat, lon:next.site.lon})}">Go to</a>
+    <button class="btn ghost" type="button" id="o-skip">Skip</button>` : ""}<button class="btn ghost o-nearest" type="button" id="o-near">⚡ Nearest</button></div>`;
+}
+let odKey = "", odBusy = false;
+async function renderOasisDriver(k, live, here, force){
+  const box = $id("d-oasis"), box2 = $id("d-oasis2"); OD.k = k; OD.here = here; OD.live = live;
+  if (!oasisOn() || !S.route) { box.hidden = true; box2.hidden = true; return; }
+  // GPS fixes come every second or so: only rebuild when something that changes the plan changed, and never mid-drag
+  const key = [S.route.miles, S.sim.t0, k, odRes(), [...OD.skip].join(), OD.now ? OD.now.soc + "@" + OD.now.mile : ""].join("|");
+  if (!force && (key === odKey || odBusy)) return;
+  odKey = key;
+  let plan; try { plan = OD.plan = await odPlan(S.m.bins[k].from); }
+  catch (e) { box.hidden = false; box2.hidden = true; box.innerHTML = `<div class="o-next"><div class="o-lab">CHARGING</div><div class="o-big1">Couldn't load the Supercharger list</div><p>Check signal; it tries again on the next refresh.</p></div>`; odKey = ""; return; }
+  const mile = S.m.bins[k].from; box.hidden = false; box2.hidden = false;
+  const nowLine = `<div class="o-soc">Battery now about <b>${plan.socNow}%</b> <small>${plan.socFrom === "now" ? "from your Battery now" : plan.socFrom === "plan" ? "estimated from the plan; set Battery now if it differs" : "estimated; set Battery now"}</small></div>`;
+  const next = plan.ok ? plan.stops[0] : null;
+  if (!plan.ok) {
+    box.innerHTML = `<div class="o-next bad"><div class="o-lab">CHARGING</div><div class="o-big1">No safe plan from here</div><p>${oesc(plan.why)}</p>${nowLine}${odSliderHTML()}${odBtnsHTML(null)}</div><div id="o-nearlist"></div>`;
+  } else if (!next) {
+    box.innerHTML = `<div class="o-next"><div class="o-lab">NO MORE CHARGING NEEDED</div><div class="o-big1">Arrive with about ${plan.arrive}%</div>${nowLine}${odSliderHTML()}${odBtnsHTML(null)}</div><div id="o-nearlist"></div>`;
+  } else {
+    const togo = Math.max(0, next.mile - mile), i = S.m.bins.findIndex(b => b.to >= next.mile), eta = live.bins[Math.max(0, i)]?.t;
+    const ok = next.arrive >= Math.max(15, odRes());
+    box.innerHTML = `<div class="o-next">
+      <div class="o-lab">NEXT CHARGE</div>
+      <button type="button" class="o-name" data-open="${oesc(next.site.id)}"><span class="o-num">1</span>${oesc(next.site.name)}</button>
+      <div class="o-row"><span class="o-mi">${togo.toFixed(0)} mi</span><span class="o-kw ${KW_CLASS(next.site.kw)}">${next.site.kw} kW · ${next.site.stalls || "?"} stalls</span></div>
+      <div class="o-row"><span>Arrive <b class="o-arr ${next.arrive < 15 ? "low" : ""}">${next.arrive}%</b></span><span class="o-eta">${eta ? "about " + fmtT(eta, false) : ""}</span></div>
+      ${odSliderHTML()}
+      ${typeof ratingHTML === "function" && siteNow(next.site).notes ? ratingHTML(next.site) : ""}
+      <div class="o-chips">${chipsHTML(next.site, 4)}</div>
+      ${odBtnsHTML(next)}
+    </div><div id="o-nearlist"></div>`;
+    const backup = plan.cands.filter(c => c.mile > mile + 2 && c.mile < next.mile - 3 && c.id !== next.site.id && c.status !== "CLOSED_TEMP").sort((a, b) => b.mile - a.mile)[0];
+    box2.dataset.make = `<div class="o-make ${ok ? "" : "warn"}"><b>Can I make it?</b> ${ok ? "Yes" : "Close"}: about ${next.arrive}% on arrival${backup ? `. If the A/C or heater runs hard or the wind picks up: backup <b>${oesc(backup.name)}</b>, ${(next.mile - backup.mile).toFixed(0)} mi sooner.` : "."}</div>`;
+  }
+  // below the road ahead: the rest of the plan, the mini map and the controls
+  const rest = plan.ok ? plan.stops.slice(next ? 1 : 0, 4) : [];
+  box2.innerHTML = (next ? box2.dataset.make : "") + `${nowLine}
+    <button type="button" class="o-mini" id="o-mini" aria-label="Open the charging map">${miniMap(plan, mile)}</button>
+    ${plan.ok ? `<table class="o-rest">${rest.map((st, j) => `<tr data-open="${oesc(st.site.id)}"><td>${plan.stops.indexOf(st) + 1} ${oesc(st.site.name)}</td><td>mile ${st.mile.toFixed(0)}</td><td>${st.arrive}%</td></tr>`).join("")}
+      <tr><td>Arrive ${oesc(oPl(S.route.to) || "destination")}</td><td>mile ${S.route.miles.toFixed(0)}</td><td>${plan.arrive}%</td></tr></table>` : ""}
+    ${odControls()}`;
   odWire();
+  if (OD.nearOpen) odNearest();
 }
 function odControls(){
   const now = OD.now ? OD.now.soc : "";
   return `<div class="o-ctl"><label>Battery now<select id="o-now"><option value="">— set —</option>${Array.from({length:20}, (_, i) => 100 - i*5).map(v => `<option ${v === now ? "selected" : ""}>${v}</option>`).join("")}</select>%</label>
-    <button class="btn ghost" type="button" id="o-search-open">🔍 Search</button><button class="btn ghost" type="button" id="o-map-open">Map</button></div>`;
+    <button class="btn ghost" type="button" id="o-search-open">🔍 Search</button><button class="btn ghost" type="button" id="o-map-open">Map</button>
+    ${OD.skip.size ? `<button class="btn ghost" type="button" id="o-unskip">Undo skip (${OD.skip.size})</button>` : ""}</div>`;
 }
 function odWire(){
-  const re = () => renderOasisDriver(OD.k, OD.live, OD.here);
+  const re = () => renderOasisDriver(OD.k, OD.live, OD.here, true);
   const sl = $id("o-res-slide");
-  if (sl) { sl.addEventListener("input", () => $id("o-resv").textContent = sl.value + "%"); sl.addEventListener("change", () => { OD.reserve = +sl.value; re(); }); }
-  $id("o-skip")?.addEventListener("click", () => { const nx = OD.plan.stops.find(st => st.mile >= S.m.bins[OD.k].from - .3); if (nx) { OD.skip.add(nx.site.id); re(); } });
-  $id("o-near")?.addEventListener("click", odNearest);
+  if (sl) {
+    sl.addEventListener("pointerdown", () => odBusy = true); sl.addEventListener("pointerup", () => odBusy = false); sl.addEventListener("pointercancel", () => odBusy = false);
+    sl.addEventListener("input", () => $id("o-resv").textContent = sl.value + "%");
+    sl.addEventListener("change", () => { odBusy = false; OD.reserve = +sl.value; re(); });
+  }
+  $id("o-skip")?.addEventListener("click", () => { const nx = OD.plan.stops[0]; if (nx) { OD.skip.add(nx.site.id); re(); } });
+  $id("o-unskip")?.addEventListener("click", () => { OD.skip.clear(); re(); });
+  $id("o-near")?.addEventListener("click", () => { OD.nearOpen = !OD.nearOpen; if (OD.nearOpen) odNearest(); else $id("o-nearlist").innerHTML = ""; });
   $id("o-now").addEventListener("change", e => { const v = +e.target.value; OD.now = v ? {soc:v, mile:S.m.bins[OD.k].from} : null; re(); });
   $id("o-search-open").addEventListener("click", odSearchOpen);
   $id("o-map-open").addEventListener("click", () => odView());
   $id("o-mini")?.addEventListener("click", () => odView());
   document.querySelector("#d-oasis .o-name")?.addEventListener("click", e => odView(e.currentTarget.dataset.open));
+  for (const tr of document.querySelectorAll("#d-oasis2 tr[data-open]")) tr.addEventListener("click", () => odView(tr.dataset.open));
 }
-/* The three closest Superchargers from where you are (GPS, else your spot on the route). */
+/* The closest Superchargers from where you are (GPS, else your spot on the route): ahead of you first. */
 async function odNearest(){
-  const sites = await oasisLoad(), at = OD.here || S.m.bins[OD.k].P;
-  const near = sites.map(s => ({s, d:hav(at, [s.lat, s.lon])/M_PER_MI})).sort((a, b) => a.d - b.d).slice(0, 3);
-  $id("o-nearlist").innerHTML = `<div class="o-near"><b>Nearest Superchargers (straight-line)</b>${near.map(({s, d}) =>
-    `<div class="o-nr"><span><b>${oesc(s.name)}</b><small>${d.toFixed(1)} mi · ${s.kw || "?"} kW · ${s.stalls || "?"} stalls${topPlaces(s, 2).map(p => " · " + oesc(p.n)).join("")}</small></span>
+  const sites = await oasisLoad(), at = OD.here || S.m.bins[OD.k].P, mile = S.m.bins[OD.k].from;
+  const along = new Map((OD.plan && OD.plan.cands || []).map(c => [c.id, c]));
+  const near = sites.filter(s => s.status !== "CLOSED_TEMP").map(s => { const c = along.get(s.id); return {s, d:hav(at, [s.lat, s.lon])/M_PER_MI, behind: c ? c.mile < mile - 1 : false}; })
+    .sort((a, b) => (a.behind - b.behind) || a.d - b.d).slice(0, 3);
+  const el = $id("o-nearlist"); if (!el) return;
+  el.innerHTML = `<div class="o-near"><b>Nearest Superchargers (straight-line)</b>${near.map(({s, d, behind}) =>
+    `<div class="o-nr"><span><b>${oesc(s.name)}</b><small>${d.toFixed(1)} mi${behind ? " behind you" : ""} · ${s.kw} kW · ${s.stalls || "?"} stalls${topPlaces(s, 2).map(p => " · " + oesc(p.n)).join("")}</small></span>
      <a class="btn go" target="_blank" rel="noopener" href="${goToLink({lat:s.lat, lon:s.lon})}">Go to</a></div>`).join("")}</div>`;
+  el.scrollIntoView({block:"nearest", behavior:"smooth"});
 }
 /* Simple schematic map for screen 1: the route line, small dots by speed, big red numbered stops, you. */
 function miniMap(plan, mile){
-  const P = S.route.P, W = 340, H = 200, pad = 18;
+  const P = S.route.P, W = 340, H = 170, pad = 16;
   let lo = [90, 180], hi = [-90, -180]; for (const p of P) { lo = [Math.min(lo[0], p[0]), Math.min(lo[1], p[1])]; hi = [Math.max(hi[0], p[0]), Math.max(hi[1], p[1])]; }
   const kx = Math.cos((lo[0] + hi[0])/2*Math.PI/180), sx = (W - 2*pad)/Math.max(1e-6, (hi[1] - lo[1])*kx), sy = (H - 2*pad)/Math.max(1e-6, hi[0] - lo[0]), sc = Math.min(sx, sy);
-  const xy = (la, lo2) => [pad + (lo2 - lo[1])*kx*sc, H - pad - (la - lo[0])*sc];
+  const ox = (W - 2*pad - (hi[1] - lo[1])*kx*sc)/2, oy = (H - 2*pad - (hi[0] - lo[0])*sc)/2;
+  const xy = (la, lo2) => [pad + ox + (lo2 - lo[1])*kx*sc, H - pad - oy - (la - lo[0])*sc];
   const step = Math.max(1, Math.floor(P.length/300)), line = P.filter((_, i) => i % step === 0).map(p => xy(p[0], p[1]).map(v => v.toFixed(1)).join(",")).join(" ");
   const planned = new Set(plan.stops.map(st => st.site.id));
-  const dots = plan.cands.filter(c => !planned.has(c.id)).map(c => { const [x, y] = xy(c.lat, c.lon); return `<circle cx="${x}" cy="${y}" r="4" class="${KW_CLASS(c.kw)}"/>`; }).join("");
-  let shown = 0;   // only the next stop gets its name here, so labels never pile up
+  const dots = plan.cands.filter(c => !planned.has(c.id)).map(c => { const [x, y] = xy(c.lat, c.lon); return `<circle cx="${x}" cy="${y}" r="4" class="${c.status === "CLOSED_TEMP" ? "closed" : KW_CLASS(c.kw)}"/>`; }).join("");
   const stops = plan.stops.map((st, i) => { const [x, y] = xy(st.site.lat, st.site.lon);
-    return `<circle cx="${x}" cy="${y}" r="10" class="pin"/><text x="${x}" y="${y + 4}" class="pn">${i + 1}</text>${st.mile >= mile - .3 && !shown++ ? `<text x="${x + 14}" y="${y + 4}" class="pl">${oesc(st.site.name.replace(/, [A-Z]{2}\b.*/, ""))}</text>` : ""}`; }).join("");
-  const me = S.m.bins[OD.k].P, [mx, my] = xy(me[0], me[1]);
-  return `<svg viewBox="0 0 ${W} ${H}" class="o-svg"><polyline points="${line}" class="rt"/>${dots}${stops}<circle cx="${mx}" cy="${my}" r="6" class="me"/></svg>`;
+    return `<circle cx="${x}" cy="${y}" r="10" class="pin"/><text x="${x}" y="${y + 4}" class="pn">${i + 1}</text>${i === 0 ? `<text x="${x + 14}" y="${y + 4}" class="pl">${oesc(st.site.name.replace(/, [A-Z]{2}\b.*/, ""))}</text>` : ""}`; }).join("");
+  const me = OD.here || S.m.bins[OD.k].P, [mx, my] = xy(me[0], me[1]);
+  return `<svg viewBox="0 0 ${W} ${H}" class="o-svg"><polyline points="${line}" class="rt"/>${dots}${stops}<rect x="${mx - 6}" y="${my - 6}" width="12" height="12" rx="2" class="me" transform="rotate(45 ${mx} ${my})"/></svg>`;
 }
 
-/* Screen 2 (map with dots and a card) and screen 3 (next stops), side by side: swipe between them. */
+/* Screen 2 (map with dots and a card) and screen 3 (next stops): tabs at the top, swipe on the list. */
+function odTab(i){ const q = $id("o-panes"); q.scrollTo({left:i*q.clientWidth, behavior:"smooth"}); for (const b of document.querySelectorAll("#o-tabs button")) b.setAttribute("aria-pressed", +b.dataset.t === i); }
 function odView(openId){
-  $id("o-view").hidden = false; $id("o-panes").scrollLeft = 0;
+  $id("o-view").hidden = false; $id("o-panes").scrollLeft = 0; odTab(0);
+  history.pushState({oasis:1}, "");
   const plan = OD.plan, el = $id("o-map");
   const draw = () => {
     // a fresh map each time, made once the view is on screen and sized (a map made while hidden draws its lines in the wrong place)
     if (OD.map) OD.map.remove();
     OD.map = L.map(el, {zoomControl:false, attributionControl:false, zoomAnimation:false});
-    // frame where you are and the next two stops (the whole route is one pinch away)
-    const mi0 = S.m.bins[OD.k].from, up = plan.stops.filter(st => st.mile >= mi0 - .3).slice(0, 2);
+    const mi0 = S.m.bins[OD.k].from, up = plan.stops.slice(0, 2);
     const fr = [OD.here || S.m.bins[OD.k].P, ...up.map(st => [st.site.lat, st.site.lon])];
+    const site = openId ? plan.cands.find(c => c.id === openId) : null; if (site) fr.push([site.lat, site.lon]);
     if (fr.length < 2) fr.push(S.route.P[S.route.P.length - 1]);
-    OD.map.fitBounds(L.latLngBounds(fr), {paddingTopLeft:[40, 40], paddingBottomRight:[60, 200], maxZoom:12});
+    OD.map.fitBounds(L.latLngBounds(fr), {paddingTopLeft:[40, 40], paddingBottomRight:[60, Math.round(el.clientHeight*.42)], maxZoom:12});
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:17}).addTo(OD.map);
     OD.layer = [];
     OD.layer.push(L.polyline(S.route.P.filter((_, i) => i % 6 === 0), {color:"#4fb39a", weight:5}).addTo(OD.map));
-    const planned = new Map(plan.stops.map((st, i) => [st.site.id, i + 1])), mile = S.m.bins[OD.k].from;
-    const nextId = (plan.stops.find(st => st.mile >= mile - .3) || {}).site?.id;
-    for (const c of plan.cands) if (!planned.has(c.id)) OD.layer.push(L.circleMarker([c.lat, c.lon], {radius:7, color:"#0f1412", weight:2, fillColor:{fast:"#e9c46a", std:"#5aa0ff", slow:"#8d9a94"}[KW_CLASS(c.kw)], fillOpacity:1})
+    const planned = new Map(plan.stops.map((st, i) => [st.site.id, i + 1]));
+    for (const c of plan.cands) if (!planned.has(c.id)) OD.layer.push(L.circleMarker([c.lat, c.lon], {radius:8, color:"#0f1412", weight:2, fillColor:c.status === "CLOSED_TEMP" ? "#3a3f3c" : {fast:"#e9c46a", std:"#5aa0ff", slow:"#8d9a94"}[KW_CLASS(c.kw)], fillOpacity:1})
         .on("click", () => odCard(c)).addTo(OD.map));
     plan.stops.forEach((st, i) => OD.layer.push(L.marker([st.site.lat, st.site.lon], {icon:L.divIcon({className:"o-pin", html:`<span>${i + 1}</span>`, iconSize:[30, 30], iconAnchor:[15, 15]})})
-        .bindTooltip(oesc(st.site.name.replace(/, [A-Z]{2}\b/, "")), {permanent:st.site.id === nextId || plan.stops.length <= 3, direction:"right", offset:[14, 0], className:"o-label"}).on("click", () => odCard(st.site)).addTo(OD.map)));
-    const me = OD.here || S.m.bins[OD.k].P; OD.layer.push(L.circleMarker(me, {radius:8, color:"#fff", weight:2, fillColor:"#e9c46a", fillOpacity:1}).addTo(OD.map));
+        .bindTooltip(oesc(st.site.name.replace(/, [A-Z]{2}\b/, "")), {permanent:i < 2, direction:"right", offset:[14, 0], className:"o-label"}).on("click", () => odCard(st.site)).addTo(OD.map)));
+    const me = OD.here || S.m.bins[OD.k].P; OD.layer.push(L.marker(me, {icon:L.divIcon({className:"o-me", html:"<span></span>", iconSize:[18, 18], iconAnchor:[9, 9]})}).addTo(OD.map));
+    if (site) odCard(site); else $id("o-card").hidden = true;
   };
   requestAnimationFrame(() => setTimeout(draw, 60));
-  $id("o-vtitle").textContent = `Charge plan · ${plan.stops.length} stop${plan.stops.length === 1 ? "" : "s"}`;
-  const site = openId ? plan.cands.find(c => c.id === openId) : null; if (site) odCard(site); else $id("o-card").hidden = true;
+  $id("o-vtitle").textContent = plan.ok ? `Charge plan · ${plan.stops.length} stop${plan.stops.length === 1 ? "" : "s"}` : "No safe plan";
   odList();
 }
+function odClose(){ $id("o-view").hidden = true; $id("o-sheet").hidden = true; $id("o-search").hidden = true; }
+window.addEventListener("popstate", () => { if (!$id("o-view").hidden || !$id("o-search").hidden || !$id("o-sheet").hidden) odClose(); });
 function stopOf(site){ const p = OD.plan; return p.stops.find(st => st.site.id === site.id); }
 function odCard(site){
-  const st = stopOf(site), c = $id("o-card"), n = st ? OD.plan.stops.indexOf(st) + 1 : 0;
-  const arr = st ? st.arrive : Math.round(socAt(OD.plan, site.mile));
+  const st = stopOf(site), c = $id("o-card"), n = st ? OD.plan.stops.indexOf(st) + 1 : 0, real = siteNow(site);
+  const arr = st ? st.arrive : Math.round(socAt(OD.plan, site.mile, OD.plan.socNow, S.m.bins[OD.k].from));
   c.hidden = false; OD.sel = site;
-  c.innerHTML = `<div class="o-head"><b>${n ? `<span class="o-num">${n}</span>` : ""}${oesc(site.name)}</b><span class="o-kw ${KW_CLASS(site.kw)}">${site.kw || "?"} kW · ${site.stalls || "?"} stalls</span></div>
-    <div class="note">${site.host ? oesc(site.host) + " · " : ""}mile ${site.mile.toFixed(0)} · arrive about <b>${arr}%</b>${st ? ` · charge ${st.min} min to ${st.depart}%` : ""}${site.hours ? " · " + oesc(site.hours) : ""}</div>
+  c.innerHTML = `<div class="o-head"><b>${n ? `<span class="o-num">${n}</span>` : ""}${oesc(site.name)}</b><span class="o-kw ${KW_CLASS(site.kw)}">${site.kw} kW · ${site.stalls || "?"} stalls</span></div>
+    <div class="note">${site.status === "CLOSED_TEMP" ? "<b class='bad'>Temporarily closed</b> · " : ""}${real.host ? oesc(real.host) + " · " : ""}mile ${site.mile.toFixed(0)} · arrive about <b>${arr}%</b>${st ? ` · charge ${st.min} min to ${st.depart}%` : ""}${real.hours ? " · " + oesc(real.hours) : ""}</div>
     ${typeof ratingHTML === "function" ? ratingHTML(site) : ""}
-    <div class="o-chips">${chipsHTML(site, 5)}</div>
+    <div class="o-chips">${chipsHTML(real, 5)}</div>
     <div class="o-btns"><a class="btn go" target="_blank" rel="noopener" href="${goToLink({lat:site.lat, lon:site.lon})}">Go to</a><button class="btn ghost" type="button" id="o-cnote">Add note</button>
-      ${st ? `<button class="btn ghost" type="button" id="o-cskip">Skip stop</button>` : ""}<button class="btn ghost" type="button" id="o-call">All places</button></div>
+      <button class="btn ghost" type="button" id="o-call">All places</button>${st ? `<button class="btn ghost o-skipc" type="button" id="o-cskip">Skip stop</button>` : ""}</div>
     <p class="o-hint">Hold the card for everything within ½ mile</p>`;
-  $id("o-cskip")?.addEventListener("click", () => { OD.skip.add(site.id); $id("o-view").hidden = true; renderOasisDriver(OD.k, OD.live, OD.here); });
-  $id("o-call").addEventListener("click", () => odAll(site));
-  $id("o-cnote").addEventListener("click", () => noteForm(site));
-  let tm = null; const start = () => { tm = setTimeout(() => odAll(site), 550); }, stop = () => clearTimeout(tm);
-  c.onpointerdown = start; c.onpointerup = stop; c.onpointerleave = stop; c.onpointercancel = stop;
+  $id("o-cskip")?.addEventListener("click", () => { OD.skip.add(site.id); odClose(); renderOasisDriver(OD.k, OD.live, OD.here, true); });
+  $id("o-call").addEventListener("click", () => odAll(real));
+  $id("o-cnote").addEventListener("click", () => noteForm(real));
+  // long press on the card body (not on its buttons) opens the full list
+  let tm = null; const stop = () => clearTimeout(tm);
+  c.onpointerdown = e => { if (e.target.closest("a,button")) return; tm = setTimeout(() => odAll(real), 550); };
+  c.onpointerup = stop; c.onpointerleave = stop; c.onpointercancel = stop; c.onpointermove = e => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 6) stop(); };
   OD.map && OD.map.panTo([site.lat, site.lon]);
 }
 /* Long press: the full list of places within half a mile. */
 function odAll(site){
+  site = siteNow(site);
   const groups = [["food", "Food"], ["coffee", "Coffee"], ["store", "Stores"], ["restroom", "Restrooms"], ["hotel", "Hotels"], ["park", "Parks"]];
   const P = site.places || [];
-  $id("o-sheet-in").innerHTML = `<div class="o-vtop"><b>${oesc(site.name)}</b><button class="btn ghost" type="button" id="o-sheet-close">✕ Close</button></div>
+  $id("o-sheet-in").innerHTML = `<div class="o-vtop"><b>${oesc(site.name)}</b><button class="btn ghost sm" type="button" id="o-sheet-close">✕ Close</button></div>
     ${typeof ratingHTML === "function" ? ratingHTML(site, true) : ""}
-    <p class="note">${site.addr ? oesc(site.addr) + " · " : ""}${site.kw || "?"} kW · ${site.stalls || "?"} stalls${site.host ? " · at " + oesc(site.host) : ""}. Distances are straight-line from the chargers.</p>
+    <p class="note">${site.addr ? oesc(site.addr) + " · " : ""}${site.kw} kW · ${site.stalls || "?"} stalls${site.host ? " · at " + oesc(site.host) : ""}${site.hours ? " · " + oesc(site.hours) : ""}.
+      Distances are straight-line from the chargers; a freeway may be in between. <a href="https://www.tesla.com/findus/location/supercharger/${encodeURIComponent(site.id)}" target="_blank" rel="noopener">Tesla's page</a></p>
     ${groups.map(([k, t]) => { const g = P.filter(p => p.k === k); return g.length ? `<h3>${PLACE_ICON[k]} ${t}</h3><ul>${g.map(p => `<li>${oesc(p.n)} <small>${p.mi.toFixed(2)} mi</small></li>`).join("")}</ul>` : ""; }).join("") || "<p>Nothing from your list within ½ mile.</p>"}`;
   $id("o-sheet").hidden = false; $id("o-sheet-close").addEventListener("click", () => $id("o-sheet").hidden = true);
 }
 function odList(){
-  const mile = S.m.bins[OD.k].from, plan = OD.plan, up = plan.stops.filter(st => st.mile >= mile - .3).slice(0, 3);
-  $id("o-list").innerHTML = `<p class="o-hint">‹ Swipe right for the map</p>` + up.map(st => `<div class="o-lcard"><div class="o-head"><b><span class="o-num">${plan.stops.indexOf(st) + 1}</span>${oesc(st.site.name)}</b><span class="o-kw ${KW_CLASS(st.site.kw)}">${st.site.kw} kW · ${st.site.stalls} stalls</span></div>
-    <div class="note">mile ${st.mile.toFixed(0)} · ${Math.max(0, st.mile - mile).toFixed(0)} mi ahead · arrive <b>${st.arrive}%</b> · ${st.min} min to ${st.depart}%</div><div class="o-chips">${chipsHTML(st.site, 4)}</div>
+  const plan = OD.plan, mile = S.m.bins[OD.k].from, up = plan.ok ? plan.stops.slice(0, 3) : [];
+  $id("o-list").innerHTML = up.map((st, i) => `<div class="o-lcard" data-open="${oesc(st.site.id)}"><div class="o-head"><b><span class="o-num">${i + 1}</span>${oesc(st.site.name)}</b><span class="o-kw ${KW_CLASS(st.site.kw)}">${st.site.kw} kW · ${st.site.stalls || "?"} stalls</span></div>
+    <div class="note">mile ${st.mile.toFixed(0)} · ${Math.max(0, st.mile - mile).toFixed(0)} mi ahead · arrive <b>${st.arrive}%</b> · ${st.min} min to ${st.depart}%</div>
+    ${typeof ratingHTML === "function" && siteNow(st.site).notes ? ratingHTML(st.site) : ""}<div class="o-chips">${chipsHTML(siteNow(st.site), 4)}</div>
     <a class="btn go" target="_blank" rel="noopener" href="${goToLink({lat:st.site.lat, lon:st.site.lon})}">Go to</a></div>`).join("") +
-    `<div class="o-lcard dashed"><b>Arrive ${oesc(oPl(S.route.to) || "destination")} · ${plan.arrive}%</b></div>`;
+    (plan.ok ? `<div class="o-lcard dashed"><b>Arrive ${oesc(oPl(S.route.to) || "destination")} · ${plan.arrive}%</b></div>` : `<div class="o-lcard"><b>No safe plan from here.</b> ${oesc(plan.why || "")}</div>`);
+  for (const c of document.querySelectorAll("#o-list .o-lcard[data-open]")) c.addEventListener("click", e => { if (e.target.closest("a")) return; odTab(0); const s = OD.plan.cands.find(x => x.id === c.dataset.open); if (s) odCard(s); });
 }
 
 /* Search: one big drop-down; results ahead on the route first, then anything within 40 mi. */
 function odSearchOpen(){
   const q = $id("o-q"); if (!q.options.length) q.innerHTML = SEARCH.map(([v, t]) => `<option value="${oesc(v)}">${oesc(t || v)}</option>`).join("");
-  $id("o-search").hidden = false; odSearch();
+  $id("o-search").hidden = false; history.pushState({oasis:1}, ""); odSearch();
 }
 async function odSearch(){
   const q = $id("o-q").value, name = $id("o-name").value.trim(), typed = q === "tesla" || q === "note"; $id("o-name-row").hidden = !typed;
   $id("o-name-row").firstChild.textContent = q === "note" ? "Words in the note" : "Tesla station name";
   const sites = await oasisLoad(), mile = S.m.bins[OD.k].from, at = OD.here || S.m.bins[OD.k].P;
-  if (typed && name.length < 2) { $id("o-results").innerHTML = `<li class='note'>${q === "note" ? "Type a word from a note, e.g. clean." : "Type a few letters of the name the car shows."}</li>`; return; }
-  const along = new Map((OD.plan.cands || []).map(c => [c.id, c]));
+  if (typed && name.length < 2) { $id("o-results").innerHTML = `<li class='note'>${q === "note" ? "Type a word from a note, e.g. clean." : "Type a few letters of the name the car shows, e.g. Kettleman Bernard."}</li>`; return; }
+  const along = new Map((OD.plan && OD.plan.cands || []).map(c => [c.id, c]));
   const hits = sites.filter(s => siteMatches(s, q, name)).map(s => { const c = along.get(s.id);
     return c && c.mile >= mile - .5 ? {s:c, ahead:c.mile - mile} : {s, away:hav(at, [s.lat, s.lon])/M_PER_MI}; })
-    .filter(h => h.ahead != null || h.away <= (q === "tesla" ? 2000 : 40))
+    .filter(h => h.ahead != null || h.away <= (typed ? 2000 : 40))
     .sort((a, b) => (a.ahead ?? 1e4 + a.away) - (b.ahead ?? 1e4 + b.away)).slice(0, 12);
-  $id("o-results").innerHTML = hits.length ? hits.map(h => `<li><span><b>${oesc(h.s.name)}</b><small>${h.ahead != null ? `${h.ahead.toFixed(0)} mi ahead on route` : `${h.away.toFixed(0)} mi away (off route)`} · ${h.s.kw || "?"} kW · ${h.s.stalls || "?"} stalls${/^(tesla|fast|loo4|safe4|rated4|note)$/.test(q) ? (siteNow(h.s).notes ? ` · ★ ${(siteNow(h.s).rating || 0).toFixed(1)}, loo ${(siteNow(h.s).loo || 0).toFixed(1)}` : "") : " · " + oesc(placeFor(h.s, q))}</small></span>
+  $id("o-results").innerHTML = hits.length ? hits.map(h => `<li data-open="${h.ahead != null ? oesc(h.s.id) : ""}"><span><b>${oesc(h.s.name)}</b><small>${h.ahead != null ? `${h.ahead.toFixed(0)} mi ahead on route` : `${h.away.toFixed(0)} mi away (off route)`} · ${h.s.kw} kW · ${h.s.stalls || "?"} stalls${h.s.status === "CLOSED_TEMP" ? " · temporarily closed" : ""}${/^(tesla|fast|loo4|safe4|rated4|note)$/.test(q) ? (siteNow(h.s).notes ? ` · ★ ${(siteNow(h.s).rating || 0).toFixed(1)}, loo ${(siteNow(h.s).loo || 0).toFixed(1)}` : "") : " · " + oesc(placeFor(h.s, q))}</small></span>
     <a class="btn go" target="_blank" rel="noopener" href="${goToLink({lat:h.s.lat, lon:h.s.lon})}">Go to</a></li>`).join("") : "<li class='note'>Nothing found ahead or within 40 mi.</li>";
+  for (const li of document.querySelectorAll("#o-results li[data-open]")) if (li.dataset.open) li.addEventListener("click", e => { if (e.target.closest("a")) return;
+    $id("o-search").hidden = true; odView(li.dataset.open); });
 }
 (function wireOasisDriver(){
   if (!$id("o-view")) return;
-  $id("o-vclose").addEventListener("click", () => $id("o-view").hidden = true);
+  $id("o-vclose").addEventListener("click", odClose);
   $id("o-search-btn").addEventListener("click", odSearchOpen);
   $id("o-search-close").addEventListener("click", () => $id("o-search").hidden = true);
   $id("o-q").addEventListener("change", odSearch); $id("o-name").addEventListener("input", odSearch);
+  for (const b of document.querySelectorAll("#o-tabs button")) b.addEventListener("click", () => odTab(+b.dataset.t));
+  $id("o-panes").addEventListener("scroll", () => { const q = $id("o-panes"), i = Math.round(q.scrollLeft/q.clientWidth); for (const b of document.querySelectorAll("#o-tabs button")) b.setAttribute("aria-pressed", +b.dataset.t === i); });
 })();
 function oPl(x){ return x && (x.full || x.name) ? (x.full || x.name).split(",")[0] : ""; }

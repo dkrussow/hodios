@@ -9,13 +9,15 @@ function sheet_(){
 }
 function doGet(){
   const v = sheet_().getDataRange().getValues(), head = v.shift();
-  const rows = v.map(r => Object.fromEntries(head.map((h, i) => [h, r[i]])));
+  const rows = v.map(r => Object.fromEntries(head.map((h, i) => [h, h === "site" ? String(r[i]) : r[i]])));
   return ContentService.createTextOutput(JSON.stringify({rows})).setMimeType(ContentService.MimeType.JSON);
 }
 function doPost(e){
   const n = JSON.parse(e.postData.contents), sh = sheet_();
-  const clip = (s, k) => String(s == null ? "" : s).slice(0, k);
+  // text starting with = + - @ would run as a formula when the sheet is opened: store it as plain text
+  const clip = (s, k) => { s = String(s == null ? "" : s).slice(0, k); return /^[=+\-@]/.test(s) ? "'" + s : s; };
+  if (e.postData.contents.length > 6000) return ContentService.createTextOutput(JSON.stringify({ok:false, why:"too big"})).setMimeType(ContentService.MimeType.JSON);
   const num = x => { x = Number(x); return x >= 1 && x <= 5 ? x : ""; };
-  sh.appendRow([new Date(), clip(n.site, 80), clip(n.siteName, 120), clip(n.who, 40), num(n.overall), num(n.loo), num(n.safety), clip(n.flags, 200), clip(n.text, 2000)]);
+  sh.appendRow([new Date(), "'" + String(n.site).slice(0, 80), clip(n.siteName, 120), clip(n.who, 40), num(n.overall), num(n.loo), num(n.safety), clip(n.flags, 200), clip(n.text, 2000)]);
   return ContentService.createTextOutput(JSON.stringify({ok:true})).setMimeType(ContentService.MimeType.JSON);
 }
