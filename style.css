@@ -341,10 +341,12 @@ canvas#profile{touch-action:pan-y}
 .chain-pin{display:flex;align-items:center;justify-content:center;width:20px;height:20px;box-sizing:border-box;border-radius:4px;background:#e8f1ff;color:#1f5fbf;border:2px solid #1f5fbf;font:700 13px/1 sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.4)}
 .wd-link{font-size:.85em;white-space:nowrap;text-decoration:underline}
 /* Share Hodios: the app's own link */
-.tag-sep{opacity:.6;margin:0 4px}
 .share-app-msg{font-size:.85rem;color:#c9dcd4;word-break:break-all}
-.tagline .share-app-msg{margin-left:8px}
 .share-app-msg:empty{display:none}
 .hero-tools .share-app{display:inline-flex;align-items:center;gap:5px}
+.hero-tools .btn{white-space:nowrap}
+.hero-tools{flex-wrap:wrap}
+.hero-tools .share-app-msg{position:absolute;top:100%;right:12px;margin-top:6px;padding:4px 10px;border-radius:8px;background:rgba(10,14,12,.85);max-width:80vw}
+@media (max-width:400px){.hero-tools{gap:6px}.hero-tools .share-app svg{display:none}}
 .share-foot{margin:28px 0 8px;text-align:center;font-size:.88rem;color:var(--muted,#8a9a94)}
 .share-foot .share-app-msg{display:block;margin-top:4px;color:inherit}
