@@ -89,17 +89,26 @@ function reserveAt(gap, floor){ return Math.max(floor, gap <= 40 ? 10 : gap <= 8
 /* A small time bonus (minutes) for a nicer stop: Dave's food, a restroom, a family rating. */
 /* The site as loaded (with family notes), for a copy made along a route. */
 function siteNow(site){ return OASIS.sites && OASIS.byId ? OASIS.byId.get(site.id) || site : site; }
+/* How much a stop is worth to you, in minutes, by the trip's stop choice:
+   fast  = shortest time en route; amenities and ratings only break near-ties (a few seconds)
+   fav   = favorite stops: family ratings (Overall, Loo Review, Safety) and Dave's food and restrooms count up to 6 min a stop,
+           well under the 10-min cost of a stop, so a favorite never adds a stop on its own; a poorly rated site costs up to 10 min
+   mix   = half way: half the score, up to 3 min a stop
+   A detour or a slower charger still counts in full minutes, so a favorite only wins when it's close in time. */
+function favScore(site){
+  site = siteNow(site); const k = new Set((site.places || []).map(p => p.k)); let b = 0;
+  if (site.rating) b += (site.rating - 3)*3;          // 5 stars: +6, 1 star: -6
+  if (site.loo) b += (site.loo - 3)*1.5;              // Lorelie's Loo Review
+  if (site.safe) b += (site.safe - 3)*1.5;
+  if (k.has("food")) b += 2; if (k.has("restroom") || k.has("coffee")) b += 1.5; if (k.has("store")) b += 1;
+  if (site.stalls >= 16) b += .5;
+  return b;
+}
 function niceMin(site){
-  site = siteNow(site);
-  // default: the shortest trip wins; nicer stops only break near-ties (under half a minute)
-  if (OASIS.set().prefer !== "nice") { let t = 0; const k = new Set((site.places || []).map(p => p.k));
-    if (k.has("food")) t += .1; if (k.has("restroom") || k.has("coffee")) t += .1; if (site.rating) t += (site.rating - 3)*.05; if (site.stalls >= 16) t += .05; return Math.max(0, t); }
-  let b = 0; const k = new Set((site.places || []).map(p => p.k));
-  if (k.has("food")) b += 3; if (k.has("coffee") || k.has("restroom") || k.has("hotel")) b += 2; if (k.has("store")) b += 1;
-  if (site.kw >= 325) b += 3;                       // Dave: fastest chargers first
-  if (site.stalls >= 40) b += 2; else if (site.stalls >= 16) b += 1;   // big sites: less waiting, usually better amenities
-  if (site.rating) b += (site.rating - 3)*2.5;     // family stars: a 5-star site is worth up to 10 min in all
-  return Math.min(6, b);   // never more than the stop itself costs (10 min), so a stop is never added just for its amenities
+  const pref = OASIS.set().prefer;
+  if (pref === "fav") return Math.max(-10, Math.min(6, favScore(site)));
+  if (pref === "mix" || pref === "nice") return Math.max(-5, Math.min(3, favScore(site)/2));
+  return Math.max(0, Math.min(.05, favScore(site)*.005));
 }
 
 /* Opening hours from the Supercharger list ("8 AM–10 PM", "7:00am - 10:00pm", "10:00 - 19:00", "24/7").
@@ -144,6 +153,7 @@ function oasisPlan(route, energy, cands, opt = {}){
   // DP: best[i][soc] = least minutes to arrive at point i with that whole-percent charge
   // stops the family picked by hand: every leg must end at or before the next one, so the plan goes through it
   const pick = opt.pick || new Set(), nextPick = pts.map((_, i) => { for (let j = i + 1; j < pts.length - 1; j++) if (pick.has(pts[j].id)) return j; return pts.length - 1; });
+  const favCap = {fav:6, mix:3, nice:3}[s.prefer] || 0;
   const N = pts.length, INF = 1e9, best = pts.map(() => new Float64Array(101).fill(INF)), from = pts.map(() => new Array(101).fill(null));
   best[0][Math.max(0, Math.min(100, Math.floor(start)))] = 0;   // round down: 15.6% counts as 15
   for (let i = 0; i < N - 1; i++) {
@@ -161,7 +171,8 @@ function oasisPlan(route, energy, cands, opt = {}){
       }
       for (const dep of deps) {
         if (!p.start && opt.clockAt && p.hours && !oasisOpenAt(p.hours, opt.clockAt(p.mile) + (t0 + (p.off || 0)/DETOUR_MPH*60)*60000, chargeMin(a, dep, p.kw, U) + STOP_MIN)) continue;
-        const cm = p.start ? 0 : chargeMin(a, dep, p.kw, U) + STOP_MIN + 2*p.off/DETOUR_MPH*60 - niceMin(p);
+        // favorites change which stops, never how many: each stop first pays back the most credit any stop could get
+        const cm = p.start ? 0 : chargeMin(a, dep, p.kw, U) + STOP_MIN + 2*p.off/DETOUR_MPH*60 + favCap - niceMin(p);
         for (let j = i + 1; j <= nextPick[i]; j++) {
           const q = pts[j], used = q.e - p.e + p.det + q.det, arr = dep - used/U*100, bad = dep - used*BAD_DAY/U*100;
           if (bad < BAD_MIN || arr < q.need) { if (arr < 0) break; continue; }
@@ -238,7 +249,7 @@ function oasisOn(){ const v = document.getElementById("vehicle"), o = document.g
     const ok = !u || /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u);
     $o("o-notes-msg").textContent = ok ? (u ? "Family notes address saved." : "") : "That isn't the web app address. In Apps Script use Deploy → New deployment → Web app and copy the URL that ends in /exec.";
     if (ok) { store.set("oasisNotesUrl", u); OASIS.loading = null; OASIS.sites = null; again(); } });
-  $o("o-prefer").value = s.prefer; $o("o-prefer").addEventListener("change", () => { OASIS.save({prefer:$o("o-prefer").value}); const was = S.oasis ? S.oasis.stops.map(x => x.site.id).join() : "";
+  $o("o-prefer").value = s.prefer === "nice" ? "mix" : s.prefer; $o("o-prefer").addEventListener("change", () => { OASIS.save({prefer:$o("o-prefer").value}); const was = S.oasis ? S.oasis.stops.map(x => x.site.id).join() : "";
     Promise.resolve(again()).then(() => { const n = S.oasis; if (n && typeof status === "function") status(n.stops.map(x => x.site.id).join() === was ? "Re-planned: same stops." : `Re-planned: ${n.stops.length} stop${n.stops.length === 1 ? "" : "s"}, arrive ${n.arrive}%.`); }); });
   $o("o-cruise").value = String(s.cruise); $o("o-cruise").addEventListener("change", () => { OASIS.save({cruise:+$o("o-cruise").value}); again(); });
   $o("o-wh").addEventListener("change", () => { const v = +$o("o-wh").value; if (v >= 150 && v <= 450) { OASIS.save({wh70:v}); again(); } });
