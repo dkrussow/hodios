@@ -99,7 +99,7 @@ function niceMin(site){
   if (site.kw >= 325) b += 3;                       // Dave: fastest chargers first
   if (site.stalls >= 40) b += 2; else if (site.stalls >= 16) b += 1;   // big sites: less waiting, usually better amenities
   if (site.rating) b += (site.rating - 3)*2.5;     // family stars: a 5-star site is worth up to 10 min in all
-  return Math.min(10, b);
+  return Math.min(6, b);   // never more than the stop itself costs (10 min), so a stop is never added just for its amenities
 }
 
 /* Opening hours from the Supercharger list ("8 AM–10 PM", "7:00am - 10:00pm", "10:00 - 19:00", "24/7").
@@ -145,14 +145,22 @@ function oasisPlan(route, energy, cands, opt = {}){
   // stops the family picked by hand: every leg must end at or before the next one, so the plan goes through it
   const pick = opt.pick || new Set(), nextPick = pts.map((_, i) => { for (let j = i + 1; j < pts.length - 1; j++) if (pick.has(pts[j].id)) return j; return pts.length - 1; });
   const N = pts.length, INF = 1e9, best = pts.map(() => new Float64Array(101).fill(INF)), from = pts.map(() => new Array(101).fill(null));
-  best[0][Math.round(start)] = 0;
+  best[0][Math.max(0, Math.min(100, Math.floor(start)))] = 0;   // round down: 15.6% counts as 15
   for (let i = 0; i < N - 1; i++) {
     for (let a = 0; a <= 100; a++) {
       const t0 = best[i][a]; if (t0 >= INF) continue;
       const p = pts[i], deps = p.start ? [a] : [];
-      if (!p.start) for (let d = Math.max(a + 5, 50); d <= 100; d += 5) deps.push(d);
+      if (!p.start) {
+        // charge only as much as some next stop needs (its reserve, or the bad-day margin), or to 100%: the fastest plan never charges a minute more
+        const D = new Set([100]); if (pick.has(p.id)) D.add(a);   // a stop you picked may need no charge at all
+        for (let j = i + 1; j <= nextPick[i]; j++) {
+          const q = pts[j], u = (q.e - p.e + p.det + q.det)/U*100; if (u > 100) break;
+          const d = Math.ceil(Math.max(q.need + u, BAD_MIN + u*BAD_DAY) - 1e-9); if (d > a && d < 100) D.add(d);
+        }
+        deps.push(...[...D].sort((x, y) => x - y));
+      }
       for (const dep of deps) {
-        if (!p.start && opt.clockAt && p.hours && !oasisOpenAt(p.hours, opt.clockAt(p.mile) + t0*60000, chargeMin(a, dep, p.kw, U) + STOP_MIN)) continue;
+        if (!p.start && opt.clockAt && p.hours && !oasisOpenAt(p.hours, opt.clockAt(p.mile) + (t0 + (p.off || 0)/DETOUR_MPH*60)*60000, chargeMin(a, dep, p.kw, U) + STOP_MIN)) continue;
         const cm = p.start ? 0 : chargeMin(a, dep, p.kw, U) + STOP_MIN + 2*p.off/DETOUR_MPH*60 - niceMin(p);
         for (let j = i + 1; j <= nextPick[i]; j++) {
           const q = pts[j], used = q.e - p.e + p.det + q.det, arr = dep - used/U*100, bad = dep - used*BAD_DAY/U*100;
@@ -167,7 +175,8 @@ function oasisPlan(route, energy, cands, opt = {}){
   if (ba < 0) {
     let g = 0, ga = null, gb = null; for (let i = 1; i < N; i++) if (pts[i].mile - pts[i-1].mile > g) { g = pts[i].mile - pts[i-1].mile; ga = pts[i-1]; gb = pts[i]; }
     const gtxt = g > 120 ? ` The longest stretch with no Supercharger is ${g.toFixed(0)} mi (${ga.start ? "from here" : oesc0(ga.name)} to ${gb.end ? "the destination" : oesc0(gb.name)}).` : "";
-    return {stops:[], ok:false, arrive:null, cands, pts, gap:g, why:"No set of Superchargers on this route keeps the reserve and a bad-day margin." + gtxt + " Start fuller, lower the arrival target, or pick another route."};
+    const ptxt = pick.size ? " A stop you picked may be closed when you'd get there or too far from the others: tap Let Oasis choose." : "";
+    return {stops:[], ok:false, arrive:null, cands, pts, gap:g, why:"No set of Superchargers on this route keeps the reserve and a bad-day margin." + gtxt + ptxt + " Start fuller, lower the arrival target, or pick another route."};
   }
   const stops = []; let j = N - 1, a = ba;
   while (from[j][a]) { const f = from[j][a]; if (!pts[f.i].start) stops.unshift({site:pts[f.i], mile:pts[f.i].mile, arrive:f.a, depart:f.dep, min:Math.round(f.min)}); j = f.i; a = f.a; }
@@ -195,7 +204,13 @@ async function oasisForRoute(m, route, sim, opt){
 const KW_CLASS = kw => kw >= 325 ? "fast" : kw >= 250 ? "std" : kw >= 100 ? "slow" : "urban";
 // charger colours: greens and teals only, so they never look like a road caution (yellow) or warning (orange, red)
 // four clearly different hues: green (325-500 kW), sky blue (250), violet (120-150, shared stalls), light grey (72 kW urban)
-const O_DOT = {fast:"#22c55e", std:"#38bdf8", slow:"#a78bfa", urban:"#cbd5e1"};
+const O_DOT = {fast:"#22c55e", std:"#38bdf8", slow:"#e879f9", urban:"#0f1412"};
+// Leaflet style for a charger dot: 72 kW is a hollow light ring; temporarily closed is mid grey with a dashed white edge
+function oDotStyle(c, r){
+  if (c.status === "CLOSED_TEMP") return {radius:r, color:"#fff", weight:1.5, dashArray:"2 2", fillColor:"#6b7280", fillOpacity:1};
+  const k = KW_CLASS(c.kw); if (k === "urban") return {radius:r, color:"#e5e7eb", weight:2.5, fillColor:"#0f1412", fillOpacity:1};
+  return {radius:r, color:"#0f1412", weight:1.5, fillColor:O_DOT[k], fillOpacity:1};
+}
 if (typeof module !== "undefined") module.exports = {oasisParseHours, oasisOpenAt, whFlat, tempFactor, climbKwh, oasisEnergy, oasisAlong, oasisPlan, chargeMin, carKw, reserveAt, KW_CLASS};
 
 /* ---------- trip page: settings, the stops card and map dots ---------- */
@@ -214,7 +229,7 @@ function oasisOn(){ const v = document.getElementById("vehicle"), o = document.g
   const $o = id => document.getElementById(id); if (!$o("oasis")) return;
   const s = OASIS.set();
   $o("oasis").checked = store.get("oasisOn", true); $o("o-start").value = String(s.start); $o("o-res").value = String(s.reserve); $o("o-wh").value = s.wh70;
-  const again = () => { if (typeof S !== "undefined" && S.sim) renderOasis(); };
+  const again = () => { if (typeof S !== "undefined" && S.sim) return renderOasis(); };
   $o("oasis").addEventListener("change", () => { store.set("oasisOn", $o("oasis").checked); again(); });
   $o("o-start").addEventListener("change", () => { OASIS.save({start:+$o("o-start").value}); again(); });
   $o("o-res").addEventListener("change", () => { OASIS.save({reserve:+$o("o-res").value}); again(); });
@@ -223,7 +238,8 @@ function oasisOn(){ const v = document.getElementById("vehicle"), o = document.g
     const ok = !u || /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u);
     $o("o-notes-msg").textContent = ok ? (u ? "Family notes address saved." : "") : "That isn't the web app address. In Apps Script use Deploy → New deployment → Web app and copy the URL that ends in /exec.";
     if (ok) { store.set("oasisNotesUrl", u); OASIS.loading = null; OASIS.sites = null; again(); } });
-  $o("o-prefer").value = s.prefer; $o("o-prefer").addEventListener("change", () => { OASIS.save({prefer:$o("o-prefer").value}); again(); });
+  $o("o-prefer").value = s.prefer; $o("o-prefer").addEventListener("change", () => { OASIS.save({prefer:$o("o-prefer").value}); const was = S.oasis ? S.oasis.stops.map(x => x.site.id).join() : "";
+    Promise.resolve(again()).then(() => { const n = S.oasis; if (n && typeof status === "function") status(n.stops.map(x => x.site.id).join() === was ? "Re-planned: same stops." : `Re-planned: ${n.stops.length} stop${n.stops.length === 1 ? "" : "s"}, arrive ${n.arrive}%.`); }); });
   $o("o-cruise").value = String(s.cruise); $o("o-cruise").addEventListener("change", () => { OASIS.save({cruise:+$o("o-cruise").value}); again(); });
   $o("o-wh").addEventListener("change", () => { const v = +$o("o-wh").value; if (v >= 150 && v <= 450) { OASIS.save({wh70:v}); again(); } });
 })();
@@ -253,10 +269,11 @@ async function renderOasis(){
   if (typeof map === "undefined" || !map) return;
   const planned = new Set(plan.stops.map(s => s.site.id));
   // chargers sit in their own layer above the coloured road, with a finger-sized tap area, so a tap near the highway opens the charger, not the road report
-  if (!map.getPane("oasis")) { map.createPane("oasis").style.zIndex = 620; }
+  if (!map.getPane("oasis")) { map.createPane("oasis").style.zIndex = 620;
+    const lz = () => map.getContainer().classList.toggle("o-lowzoom", map.getZoom() < 8); map.on("zoomend", lz); lz(); }
   const tip = c => `${oesc(c.name)} · ${c.kw} kW · ${c.stalls || "?"} stalls · mile ${c.mile.toFixed(0)}${c.status === "CLOSED_TEMP" ? " · temporarily closed" : ""}`;
   for (const c of plan.cands) if (!planned.has(c.id)) {
-    oasisLayer.push(L.circleMarker([c.lat, c.lon], {pane:"oasis", radius:6, color:"#0f1412", weight:1.5, fillColor:c.status === "CLOSED_TEMP" ? "#3a3f3c" : O_DOT[KW_CLASS(c.kw)], fillOpacity:1, interactive:false}).addTo(map));
+    oasisLayer.push(L.circleMarker([c.lat, c.lon], {pane:"oasis", ...oDotStyle(c, 6), interactive:false}).addTo(map));
     oasisLayer.push(L.circleMarker([c.lat, c.lon], {pane:"oasis", radius:16, stroke:false, fillOpacity:0, fillColor:"#000"}).bindTooltip(tip(c))
       .on("click", e => { L.DomEvent.stop(e); oasisPop(c, e.latlng); }).addTo(map));
   }
@@ -490,7 +507,7 @@ function odDraw(openId){
     OD.layer.push(L.polyline(S.route.P.filter((_, i) => i % 6 === 0), {color:"#8aa1b4", weight:5, interactive:false}).addTo(OD.map));
     const planned = new Map(plan.stops.map((st, i) => [st.site.id, i + 1]));
     for (const c of plan.cands) if (!planned.has(c.id)) {
-      OD.layer.push(L.circleMarker([c.lat, c.lon], {radius:8, color:"#0f1412", weight:2, fillColor:c.status === "CLOSED_TEMP" ? "#3a3f3c" : O_DOT[KW_CLASS(c.kw)], fillOpacity:1, interactive:false}).addTo(OD.map));
+      OD.layer.push(L.circleMarker([c.lat, c.lon], {...oDotStyle(c, 8), interactive:false}).addTo(OD.map));
       OD.layer.push(L.circleMarker([c.lat, c.lon], {radius:20, stroke:false, fillOpacity:0, fillColor:"#000"}).on("click", e => { L.DomEvent.stop(e); odCard(c); }).addTo(OD.map));
     }
     plan.stops.forEach((st, i) => OD.layer.push(L.marker([st.site.lat, st.site.lon], {icon:L.divIcon({className:"o-pin", html:`<span>${i + 1}</span>`, iconSize:[30, 30], iconAnchor:[15, 15]})})
