@@ -87,9 +87,32 @@ function drawMap(){
   if (!S.fitted) { map.invalidateSize(); map.fitBounds(L.latLngBounds((S.opts || [{route}]).flatMap(o => o.route.P.filter((_, i) => i % 40 === 0))), {padding:[16,16]}); S.fitted = true; }
 }
 
+/* One line of the verdict box: the level, the reasons that set it highlighted, then where and when in quiet text. */
+function verdictLine(it){
+  const li = document.createElement("li");
+  if (it.lv == null) { li.textContent = it.text; return li; }
+  li.className = "vi l" + it.lv;
+  const lab = Object.assign(document.createElement("span"), {className:"vl", textContent:LEVEL[it.lv] + ":"});
+  li.append(lab, " ");
+  const why = document.createElement("span"); why.className = "vwhy";
+  it.why.forEach((w, j) => { const m = w.match(/^(.*?)\s*(\([^)]*\))?$/), mk = Object.assign(document.createElement("mark"), {textContent:m[1]});
+    if (j) why.append(Object.assign(document.createElement("span"), {className:"sep", textContent:" · "})); why.append(mk); if (m[2]) why.append(Object.assign(document.createElement("small"), {textContent:" " + m[2]})); });
+  li.append(why, " ", Object.assign(document.createElement("span"), {className:"vw", textContent:`${it.where} · ${it.span}`}));
+  return li;
+}
+/* Under the verdict title: how the other route options look at this departure; tap one to switch. */
+function renderOtherRoutes(){
+  const el = $("#v-routes"), sum = S.optSum || [], word = lv => lv < 0 ? "no forecast yet" : lv >= 3 ? "also has warnings" : lv === 2 ? "OK with cautions" : lv === 1 ? "minor notes only" : "no cautions";
+  const others = sum.map((o, k) => ({...o, k})).filter(o => o && o.k !== (S.sel || 0));
+  el.hidden = !others.length;
+  el.replaceChildren(...others.flatMap((o, j) => { const b = Object.assign(document.createElement("button"), {type:"button", className:"vr l" + o.lv});
+    b.innerHTML = "<b></b> <span></span>"; b.querySelector("b").textContent = `Route ${o.k + 1}`;
+    b.querySelector("span").textContent = word(o.lv) + (o.lv >= 2 && o.why[0] ? ` (${o.why[0].replace(/\s*\([^)]*\)/g, "")})` : "");
+    b.onclick = () => selectOption(o.k); return j ? [" · ", b] : [b]; }));
+}
 /* ---------- render everything for the selected departure ---------- */
 function renderOpts(){
-  const vk = vehKey();
+  const vk = vehKey(); S.optSum = [];
   $("#opts").replaceChildren(...(S.opts || []).map((o, k) => {
     const m = optionModel(o, vk, vehNow()), sim = simulate(m, S.sim.t0), rm = redMiles(m, sim), lv = sim.nodata ? -1 : Math.max(sim.worst, rm > 0 ? 3 : 0);
     const b = document.createElement("button"); b.type = "button"; b.className = "opt-card l" + lv; b.setAttribute("aria-pressed", k === S.sel);
@@ -98,9 +121,11 @@ function renderOpts(){
     b.querySelector(".a").textContent = `${o.route.miles.toFixed(0)} mi · ${fmtDur(sim.hours)}${typeof fuelTxt === "function" ? fuelTxt(o.route) : ""} · ${o.route.roads.slice(0, 4).join(", ")}`;
     const top = routeSummit(o.route), cap = lowFt();
     if (!isNaN(top.ft)) b.querySelector(".a").textContent += ` · top ${fmtFt(top.ft)} ft${top.name ? " (" + top.name + ")" : ""}${cap && top.ft > cap ? `, above your ${fmtFt(cap)} ft limit` : ""}`;
+    S.optSum[k] = {lv, why:lv >= 2 ? routeWhy(m, sim) : []};
     b.querySelector(".c").textContent = (rm > 0.5 ? `${LEVEL[3]}: ${rm.toFixed(0)} mi of red at this departure` : `${LEVEL[Math.max(0, lv)]} at this departure`) +
       (lv >= 2 ? ". Why: " + routeWhy(m, sim).join("; ") : "") + (o.route.svc ? "" : " (gas and help still loading)");
     b.onclick = () => selectOption(k); return b; }));
+  renderOtherRoutes();
 }
 /* The main reasons a route is yellow or red at this departure: the worst stretches, one reason each, with the place. */
 function routeWhy(m, sim){
@@ -133,11 +158,12 @@ function renderAll(){
   $("#p-dur").textContent = fmtDur(sim.hours); $("#dur").textContent = fmtDur(sim.hours);
   $("#p-when").textContent = `driving, no stops · leave ${fmtT(sim.t0, false)} ${new Date(sim.t0).toLocaleDateString("en-US", {weekday:"short"})} → arrive ${fmtT(sim.arrive, false)} ${new Date(sim.arrive).toLocaleDateString("en-US", {weekday:"short"})}`;
   const sb = shortBriefing(m, sim);
-  $("#verdict").className = "panel verdict l" + sb.lv;
+  $("#verdict").className = "panel verdict l" + sb.lv + " hl-" + (/^[abcd]$/.test(Q.get("hl")) ? Q.get("hl") : "a");   // ?hl=b|c|d previews the other highlight styles
   const gaps = m.gaps || [];
-  $("#v-title").textContent = sb.lv < 0 ? (gaps.length ? "Forecast data missing" : "Beyond the forecast") : sb.lv >= 3 ? (sb.fixed ? "Long gaps on this route" : "Don't go at this time") : sb.lv === 2 ? "Go with caution" : gaps.length ? "Looks OK, but some data is missing" : "Good to go";
+  const many = (S.opts || []).length > 1, rn = `Route ${(S.sel || 0) + 1}`;
+  $("#v-title").textContent = (sb.lv >= 0 ? "Recommended: " : "") + (sb.lv < 0 ? (gaps.length ? "Forecast data missing" : "Beyond the forecast") : sb.lv >= 3 ? (sb.fixed ? "Long gaps on this route" : "Don't go at this time") : sb.lv === 2 ? "Go with caution" : gaps.length ? "Looks OK, but some data is missing" : "Good to go") + (many ? ` on ${rn}` : "");
   $("#v-pill").className = "lv l" + sb.lv; $("#v-pill").textContent = sb.lv < 0 ? "No data" : LEVEL[sb.lv];
-  $("#v-lines").replaceChildren(...sb.lines.map(t => Object.assign(document.createElement("li"), {textContent:t})),
+  $("#v-lines").replaceChildren(...sb.items.map(verdictLine),
     ...gaps.map(t => Object.assign(document.createElement("li"), {className:"gap", textContent:"Not checked: " + t})));
   $("#v-sugg").replaceChildren(...suggestions(m, sim, S.best).map(t => Object.assign(document.createElement("li"), {textContent:t})));
   // a long day (over 10 h of driving with no stops): offer to plan it as two days, each with its own weather
@@ -333,6 +359,7 @@ async function setWake(){
 $("#d-wake").checked = store.get("wake", true);
 $("#d-wake").addEventListener("change", () => { store.set("wake", $("#d-wake").checked); setWake(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setWake(); });
+$("#drive2").addEventListener("click", () => $("#drive").click());   // second Driver mode button on the departure bar
 $("#drive").addEventListener("click", () => {
   $("#driver").hidden = false; renderDriver(); renderAge(); setWake();
   if (navigator.geolocation && !Q.get("atmile")) watch = navigator.geolocation.watchPosition(p => { here = [p.coords.latitude, p.coords.longitude]; gpsErr = null; renderDriver(); },

@@ -32,29 +32,35 @@ function stretches(m, sim, minLevel, key = "cl"){
   return out;
 }
 
+/* Short reason text for the verdict box: no "Support:" prefix, no after-dark notes (night has its own line). */
+const hiWhy = ws => ws.map(w => w.replace(/^Support: /, "").replace(/,? ?stricter (limits )?after dark/i, "").trim()).filter(w => w && !/^stricter/i.test(w));
 function shortBriefing(m, sim){
-  const lines = [];
+  const lines = [], items = [];   // items: the same lines, split into level, highlighted reasons, and where/when, for the verdict box
   const lv = sim.worst;
-  lines.push(`Leave ${fmtT(sim.t0)}. Arrive about ${fmtT(sim.arrive)} (${fmtDur(sim.hours)} driving, no stops).`);
-  if (sim.nodata) { lines.push("Part of this trip is beyond the 7-day forecast."); return {lv:-1, lines}; }
+  lines.push(`Leave ${fmtT(sim.t0)}. Arrive about ${fmtT(sim.arrive)} (${fmtDur(sim.hours)} driving, no stops).`); items.push({text:lines[0]});
+  if (sim.nodata) { lines.push("Part of this trip is beyond the 7-day forecast."); items.push({text:lines[1]}); return {lv:-1, lines, items}; }
   const wlv = Math.max(...sim.bins.map(r => r.cl));   // weather, wind and support only; grade is listed on its own below
   const bad = stretches(m, sim, Math.max(2, wlv));
-  if (wlv <= 1) lines.push("No snow, ice or strong wind expected along the route" + (lv === 1 ? "; only minor weather (light gusts or rain)." : "."));
-  for (const s of bad.slice(0, 3))
+  if (wlv <= 1) { lines.push("No snow, ice or strong wind expected along the route" + (lv === 1 ? "; only minor weather (light gusts or rain)." : ".")); items.push({text:lines[lines.length-1]}); }
+  for (const s of bad.slice(0, 3)) {
     lines.push(`${LEVEL[s.lv]}: ${s.why.slice(0, 3).join(", ")}, near ${s.places[0] || "mile " + s.from.toFixed(0)}` +
                ` (miles ${s.from.toFixed(0)}–${s.to.toFixed(0)}, ${fmtT(s.t0, false)}–${fmtT(s.t1, false)}).`);
+    items.push({lv:s.lv, why:hiWhy(s.why).slice(0, 2), where:`near ${s.places[0] || "mile " + s.from.toFixed(0)}`,
+                span:`miles ${s.from.toFixed(0)}–${s.to.toFixed(0)}, ${fmtT(s.t0, false)}${fmtT(s.t1, false) !== fmtT(s.t0, false) ? "–" + fmtT(s.t1, false) : ""}`}); }
   // steep grades that set the verdict get their own reason line (towing rule)
   const runs = []; let cur = null;
   m.bins.forEach(bn => { if (bn.gl >= 2) { if (!cur || bn.from > cur.to + 1) runs.push(cur = {from:bn.from, to:bn.to, gl:bn.gl, g:0, place:bn.wp.place, never:bn.never});
     cur.to = bn.to; cur.gl = Math.max(cur.gl, bn.gl); cur.g = Math.max(cur.g, Math.abs(bn.grade)); cur.never = cur.never || bn.never; } });
   runs.sort((x, y) => y.gl - x.gl || y.g - x.g);
-  for (const r of runs.slice(0, 2)) if (r.gl >= Math.max(2, lv > wlv ? lv : 3))
-    lines.push(`${LEVEL[r.gl]}: ${r.never ? r.never + " (never with a trailer)" : `${r.g.toFixed(0)}% grade${m.veh.trailer ? " (towing)" : ""}`}, near ${r.place || "mile " + r.from.toFixed(0)} (miles ${r.from.toFixed(0)}–${r.to.toFixed(0)}).`);
+  for (const r of runs.slice(0, 2)) if (r.gl >= Math.max(2, lv > wlv ? lv : 3)) {
+    const w = r.never ? r.never + " (never with a trailer)" : `${r.g.toFixed(0)}% grade${m.veh.trailer ? " (towing)" : ""}`;
+    lines.push(`${LEVEL[r.gl]}: ${w}, near ${r.place || "mile " + r.from.toFixed(0)} (miles ${r.from.toFixed(0)}–${r.to.toFixed(0)}).`);
+    items.push({lv:r.gl, why:[w], where:`near ${r.place || "mile " + r.from.toFixed(0)}`, span:`miles ${r.from.toFixed(0)}–${r.to.toFixed(0)}`}); }
   // red that comes only from gaps in gas, chargers, help or signal: the same at any hour, so say so
   const fixed = lv >= 3 && Math.max(...sim.bins.map((r, i) => Math.max(r.wcl ?? r.cl, m.bins[i].gl))) < 3;
-  if (fixed) lines.push("The red on this route is from long gaps in gas, chargers, help or cell signal. Waiting won't change it: plan fuel and check-ins, or pick another route.");
-  if (sim.nightMi > 1) lines.push(`About ${sim.nightMi.toFixed(0)} miles after dark (advisory).`);
-  return {lv, lines, fixed};
+  if (fixed) { lines.push("The red on this route is from long gaps in gas, chargers, help or cell signal. Waiting won't change it: plan fuel and check-ins, or pick another route."); items.push({text:lines[lines.length-1]}); }
+  if (sim.nightMi > 1) { lines.push(`About ${sim.nightMi.toFixed(0)} miles after dark (advisory).`); items.push({text:lines[lines.length-1]}); }
+  return {lv, lines, items, fixed};
 }
 
 /* Two-hour blocks from departure: where you are, the high point, temperature, and what to expect. */
