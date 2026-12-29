@@ -108,7 +108,7 @@ function renderRoadBar(el, linksEl, driver){
   if (!el || !S.m || !S.sim) return;
   const sim = driver && S.live ? S.live : S.sim, k0 = driver ? (S.dk || 0) : 0;
   const items = roadAlerts(S.m, sim, k0), pos = driver && typeof here !== "undefined" ? here : null;
-  const keys = new Set(items.map(x => x.key)), prev = driver ? roadSeen : null;
+  const keys = new Set(items.map(x => x.key)), loaded = !!(S.route && S.route.adv), prev = driver && loaded ? roadSeen : null;
   const states = driver ? [stateAt(S.m.bins[k0].P)].filter(Boolean) : routeStates(S.route);
   el.hidden = !items.length;
   if (items.length) {
@@ -119,7 +119,7 @@ function renderRoadBar(el, linksEl, driver){
     });
     if (driver && prev && items.some(x => x.sev === "closed" && !prev.has(x.key)) && navigator.vibrate) navigator.vibrate([200, 100, 200]);
   }
-  if (driver) roadSeen = keys;
+  if (driver && loaded) roadSeen = keys;   // nothing is NEW until closures have loaded once
   if (linksEl) { linksEl.hidden = !!items.length || !states.length; linksEl.innerHTML = states.length ? `Official road conditions: ${siteLinks(states)}` : ""; }
   // a closure on the plan with no other option shown: look for a way around once, by itself, when planning has finished
   if (!driver && S.ctx && items.some(x => x.sev === "closed") && !rerouteFor(null) && !S.ctx.closureSearch &&
@@ -127,6 +127,8 @@ function renderRoadBar(el, linksEl, driver){
     S.ctx.closureSearch = true; status("A road on this route is closed. Looking for a way around…"); setTimeout(() => $("#reselect").click(), 0);
   }
 }
+/* Opening driver mode starts fresh: only what changes while it is open is marked NEW. */
+document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#drive")) roadSeen = null; }, true);
 /* Driver mode: re-read closures and chain controls every 10 minutes while it is open. */
 setInterval(() => {
   if ($("#driver").hidden || !S.opts || !navigator.onLine || typeof ensureAdv !== "function") return;
