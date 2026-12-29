@@ -151,6 +151,8 @@
       <div class="toolbar"><h2 id="v-title"></h2><span class="lv" id="v-pill"></span></div>
       <p class="v-routes" id="v-routes" hidden></p>
       <ul id="v-lines"></ul>
+      <div class="roadbar" id="v-road" role="status" hidden></div>
+      <p class="note rb-sites" id="v-sites" hidden></p>
       <ul id="v-sugg" class="note"></ul>
       <div class="actions">
         <button class="btn" type="button" id="share">Share plan</button>
@@ -190,10 +192,10 @@
           <label>$ per kWh<input type="number" id="f-kwh" min="0" step="0.01" inputmode="decimal"></label></span>
       </div></details>
     <article class="panel oasis" id="oasis-card" hidden>
-      <div class="toolbar"><h2>Oasis charging stops</h2><span class="note" id="o-sum"></span></div>
+      <details id="o-fold"><summary class="o-fold"><h2>Oasis charging stops</h2><span class="note" id="o-sum"></span></summary>
       <p class="note" id="o-why" style="margin:4px 0 0"></p>
       <ol class="o-stops" id="o-stops"></ol>
-      <p class="note o-legend"><span class="o-dot plan"></span> planned stop <span class="o-dot fast"></span> 325 kW or more <span class="o-dot std"></span> 250 kW <span class="o-dot slow"></span> 150 kW or less</p>
+      <p class="note o-legend"><span class="o-dot plan"></span> planned stop <span class="o-dot closed"></span> closed <span class="o-dot fast"></span> 325 kW or more <span class="o-dot std"></span> 250 kW <span class="o-dot slow"></span> 150 kW or less</p>
       <details class="note"><summary>Range settings</summary>
         <div class="opts"><label>Arrive with at least<select id="o-res"><option value="10" selected>10%</option><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="30">30%</option><option value="35">35%</option><option value="40">40%</option><option value="45">45%</option><option value="50">50%</option></select></label>
           <label>My Wh/mi at 70 mph, mild day<input type="number" id="o-wh" min="180" max="400" step="5" inputmode="numeric"></label>
@@ -201,6 +203,7 @@
           <label style="flex:1 1 100%">Family notes address (Google Sheet web app, ends in /exec)<input type="url" id="o-notes-url" placeholder="https://script.google.com/macros/s/…/exec"></label></div>
         <p class="note" id="o-notes-msg" style="margin:4px 0 0"></p>
         <p class="note" style="margin:4px 0 0">Start: 250 Wh/mi (2024 Model 3 Long Range AWD, 75 kWh usable). Oasis adds for speed, heat, cold, wind, rain and climbs, keeps more reserve where chargers are far apart, and checks every leg still works on a bad day (20% more energy).</p></details>
+      </details>
     </article>
     <div id="map" aria-label="Route map"></div>
     <p id="cellnote" class="note" hidden></p>
@@ -264,6 +267,7 @@
   <div class="top"><span>Hodios · driver</span><span id="d-clock"></span></div>
   <section id="d-oasis" class="d-oasis" hidden aria-label="Next charging stop"></section>
   <div class="d-refresh"><button class="btn" type="button" id="d-ref">Refresh forecast</button><span id="d-age"></span></div>
+  <div class="roadbar d-road" id="d-road" role="status" hidden></div>
   <div class="now" id="d-now"></div>
   <div><canvas id="d-prof"></canvas></div>
   <div class="ahead" id="d-ahead"></div>
@@ -271,6 +275,7 @@
   <button class="btn loo-btn" type="button" id="d-loo" aria-expanded="false" aria-controls="d-loo-list">🚻 Next clean bathroom</button>
   <div class="stops d-loo" id="d-loo-list" hidden aria-label="Bathrooms ahead"></div>
   <div class="stops" id="d-stops" aria-label="Next stops"></div>
+  <p class="d-sites" id="d-sites" hidden></p>
   <label class="d-wake"><input type="checkbox" id="d-wake"> Keep screen on <span id="d-wake-note"></span></label>
   <div class="actions"><button class="btn ghost" type="button" id="d-checkin" style="width:100%">Send check-in text</button></div>
   <button class="btn" type="button" id="d-exit" style="width:100%">Exit driver mode</button>
@@ -304,6 +309,7 @@
 <script src="js/routes.js"></script>
 <script src="js/briefing.js"></script>
 <script src="js/viz.js"></script>
+<script src="js/roadbar.js"></script>
 <script src="js/oasis.js"></script>
 <script src="js/oasis-notes.js"></script>
 <script src="js/app.js"></script>

@@ -46,7 +46,7 @@ function drawProfile(cv, route, m, sim, layer, style = "line", labels = [], youM
   c.fillStyle = cssv("--night") || "rgba(40,60,90,.08)";
   m.bins.forEach((b, i) => { const r = sim.bins[i]; if (r && r.night && b.to >= v0 && b.from <= v1) c.fillRect(X(b.from), T, X(b.to)-X(b.from)+.6, base-T); });
   // per-sample level; zoomed in on grade, use each sample's own half-mile grade so the color sits exactly where the grade is
-  const gs = m.veh.grade, sampleGL = i => { const g = m.veh.noGrade ? 0 : Math.abs(route.g5[i] || 0); return Math.min(m.veh.gradeMax ?? 3, g >= gs[2] ? 3 : g >= gs[1] ? 2 : g >= gs[0] ? 1 : 0); };
+  const gs = m.veh.grade, sampleGL = i => { return gradeLevel(m.veh, Math.abs(route.g5[i] || 0)); };
   const lvAt = i => { if (zoomed && (ribbon || layer === "grade") && span < 60) return sampleGL(i);
     const k = Math.min(m.bins.length-1, Math.floor(i/m.per)); return levelOf(ribbon ? "grade" : layer, m.bins[k], sim.bins[k]); };
   const stp = Math.max(1, Math.floor((i1-i0)/(W*1.3))), xs = i => X(dmi(i));

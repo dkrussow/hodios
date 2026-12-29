@@ -95,7 +95,10 @@ function verdictLine(it){
   const lab = Object.assign(document.createElement("span"), {className:"vl", textContent:LEVEL[it.lv]});
   li.append(lab, " ");
   const why = document.createElement("span"); why.className = "vwhy";
-  it.why.forEach((w, j) => { const m = w.match(/^(.*?)\s*(\([^)]*\))?$/), mk = Object.assign(document.createElement("mark"), {textContent:m[1]});
+  // the reasons that set this level first (same rules as the information cards), two at most; each box takes its own level's color
+  const rank = {w3:3, w2:2, wc:2}, cls = w => typeof whyClass === "function" ? whyClass(w, S.m && S.m.veh, it.lv) : "";
+  const top = it.why.map((w, j) => ({w, j, c:cls(w)})).sort((a, b) => (rank[b.c] || 0) - (rank[a.c] || 0) || a.j - b.j).slice(0, 2);
+  top.forEach(({w, c}, j) => { const m = w.match(/^(.*?)\s*(\([^)]*\))?$/), mk = Object.assign(document.createElement("mark"), {textContent:m[1], className:c ? "m" + (rank[c] || 0) : ""});
     if (j) why.append(Object.assign(document.createElement("span"), {className:"sep", textContent:" · "})); why.append(mk); if (m[2]) why.append(Object.assign(document.createElement("small"), {textContent:" " + m[2]})); });
   li.append(why, " ", Object.assign(document.createElement("span"), {className:"vw", textContent:`${it.where} · ${it.span}`}));
   return li;
@@ -132,7 +135,7 @@ function routeWhy(m, sim){
   const seen = new Set(), out = [];
   const idx = sim.bins.map((r, i) => i).filter(i => sim.bins[i].cl >= 2 || m.bins[i].gl >= 3).sort((a, b) => Math.max(sim.bins[b].cl, m.bins[b].gl) - Math.max(sim.bins[a].cl, m.bins[a].gl));
   for (const i of idx) { const r = sim.bins[i], b = m.bins[i];
-    const w = (tidy(r.why || []).find(x => !/stricter limits|^Light |^Heavy rain/.test(x)) || (b.gl >= 3 ? `${Math.abs(b.grade).toFixed(0)}% grade` : "")).replace(/^Support: /, "");
+    const w = (tidy(r.why || []).find(x => !/stricter limits|^Light /.test(x)) || (b.gl >= 3 ? `${Math.abs(b.grade).toFixed(0)}% grade` : "")).replace(/^Support: /, "");
     const key = w.replace(/\d+/g, "#"); if (!w || seen.has(key)) continue; seen.add(key);
     out.push(w + (b.wp.place ? ` near ${b.wp.place}` : "")); if (out.length >= 2) break; }
   return out;
@@ -140,11 +143,11 @@ function routeWhy(m, sim){
 /* Popup for one mile of the shown route: its level and every reason, weather and support. */
 function whyHTML(i){
   const b = S.m.bins[i], r = S.sim.bins[i], lv = r.nodata ? -1 : Math.max(r.cl, b.gl), why = tidy(r.why || []).map(w => w.replace(/^Support: /, ""));
-  if (b.gl >= 2) why.push(`${Math.abs(b.grade).toFixed(1)}% grade`);
+  if (b.gl >= 2 || (b.gl && S.m.veh.noGrade)) why.push(`${Math.abs(b.grade).toFixed(1)}% grade`);
   if (b.sv && !why.some(w => /gas|charger|hospital/.test(w))) why.push(supportTxt(b, b.mile).replace(/<[^>]+>/g, ""));
   if (b.cv != null && !why.some(w => /cell signal/.test(w))) why.push(cellTxt(b));
   return `<b>Mile ${b.mile.toFixed(0)}${b.wp.place ? " near " + b.wp.place : ""}</b> · reached ${fmtT(r.t, false)}<br>` +
-    `<span class="lv l${lv}">${lv < 0 ? "No data" : LEVEL[lv]}</span><ul style="margin:6px 0 0;padding-left:16px">${why.map(w => `<li>${w}</li>`).join("") || "<li>Nothing of note</li>"}</ul>`;
+    `<span class="lv l${lv}">${lv < 0 ? "No data" : LEVEL[lv]}</span><ul style="margin:6px 0 0;padding-left:16px">${why.map(w => `<li>${typeof whySpan === "function" ? whySpan(w, S.m.veh, lv) : w}</li>`).join("") || "<li>Nothing of note</li>"}</ul>`;
 }
 function selectOption(k){
   const o = S.opts[k]; S.sel = k; S.route = o.route; S.wx = o.wx; S.fitted = true; S.view = null; S.detail = null; S.cursor = null;
@@ -165,6 +168,7 @@ function renderAll(){
   $("#v-pill").className = "lv l" + sb.lv; $("#v-pill").textContent = sb.lv < 0 ? "No data" : LEVEL[sb.lv];
   $("#v-lines").replaceChildren(...sb.items.map(verdictLine),
     ...gaps.map(t => Object.assign(document.createElement("li"), {className:"gap", textContent:"Not checked: " + t})));
+  if (typeof renderRoadBar === "function") renderRoadBar($("#v-road"), $("#v-sites"), false);
   $("#v-sugg").replaceChildren(...suggestions(m, sim, S.best).map(t => Object.assign(document.createElement("li"), {textContent:t})));
   // a long day (over 10 h of driving with no stops): offer to plan it as two days, each with its own weather
   if (sim.hours > 10 && !S.trip && S.lastPts && !Q.get("fixture")) {
@@ -193,14 +197,19 @@ function renderAll(){
     tip.innerHTML = `<div><b>Leave ${fmtT(r.t0)}</b></div><div>${fmtDur(r.hours)} driving, arrive ${fmtT(r.arrive, false)}${isFinite(r.score) ? ` · risk ${Math.round(r.score)}` : ""}</div>${bm === "risk" && r.parts && isFinite(r.score) ? `<div>${RISK_PARTS.map(([k, , n]) => `${n} ${Math.round(r.parts[k])}`).join(", ")}</div>` : ""}<div><span class="lv l${r.nodata ? -1 : r.worst}">${r.nodata ? "No data" : LEVEL[r.worst]}</span> worst stretch</div>`;
     tip.hidden = false; tip.style.left = Math.min(e.offsetX + 12, $("#win").clientWidth - tip.offsetWidth) + "px"; tip.style.top = "0px"; };
   $("#win").onmouseleave = () => $("#wtip").hidden = true;
+  const L = m.sup ? m.sup.lim : [], gl3 = L.length === 3, wc = m.veh.trailer;
   const lg = S.layer === "grade"
-    ? [`under ${m.veh.grade[0]}%`, `${m.veh.grade[0]}–${m.veh.grade[1]}%`, `${m.veh.grade[1]}–${m.veh.grade[2]}%`, `${m.veh.grade[2]}% and over`]
-    : S.layer === "support" ? (route.svc ? [`stops within ${m.sup.lim[0]} mi`, "", (m.veh.ev ? `fast-charger gap over ${m.sup.lim[0]} mi or ER over 60 mi` : `gas gap over ${m.sup.lim[0]} mi, 2 or fewer stations in 50 mi, or ER over 60 mi`), (m.veh.ev ? `charger gap over ${Math.round(m.sup.lim[1])} mi or ER over 100 mi` : `gas gap over ${Math.round(m.sup.lim[1])} mi, 1 or no station in 80 mi, or ER over 100 mi`)]
+    ? (m.veh.noGrade ? ["10% or less", "", "steeper than 10%", ""]
+       : [`under ${m.veh.grade[0]}%`, `${m.veh.grade[0]}–${m.veh.grade[1]}%`, `${m.veh.grade[1]}%${(m.veh.gradeMax ?? 3) >= 3 ? `–${m.veh.grade[2]}%` : " and over"}`, (m.veh.gradeMax ?? 3) >= 3 ? `${m.veh.grade[2]}% and over` : ""])
+    : S.layer === "support" ? (route.svc ? [`stops within ${L[0]} mi`, gl3 ? `gas gap over ${L[0]} mi` : "",
+        (m.veh.ev ? `fast-charger gap over ${L[0]} mi or ER over 60 mi` : `gas gap over ${L[1]} mi, 2 or fewer stations in 50 mi, or ER over 60 mi`),
+        (m.veh.ev ? `charger gap over ${Math.round(L[1])} mi or ER over 100 mi` : `gas gap over ${Math.round(L[2])} mi, 1 or no station in 80 mi, or ER over 100 mi`)]
                                          : ["", "", "", "loading gas stations, chargers and hospitals…"])
-    : S.layer === "wind" ? ["gusts under 25 mph", "25–35: fuel, annoyance", "35–45: affects driving", "45+ or trailer crosswind 35+"]
-    : ["clear", "minor", "caution (chains for 4WD, wet near freezing)", "warning (chains with trailer, heavy snow)"];
+    : S.layer === "wind" ? (wc ? ["gusts under 25 mph", "25–35 mph", "35–50 mph", "over 50 mph (towing)"]
+                               : ["gusts under 25 mph", "25 mph and up, wind advisories", "60 mph and up", ""])
+    : ["clear", "minor", "caution (chain control likely, heavy rain, winter storm warning)", "warning (chains required, road closed, heavy snow)"];
   $("#legend").innerHTML = lg.map((t, i) => t ? `<span><i style="background:${LV_COL[i]}"></i>${t}</span>` : "").join("") +
-    (S.layer === "support" && m.cell ? `<span>Cell signal: caution at 30 mi without signal, warning over 50 mi (${m.cell.carrier}).</span>` : "") +
+    (S.layer === "support" && m.cell ? `<span>Cell signal: minor at 30 mi or more without signal (${m.cell.carrier}).</span>` : "") +
     (S.layer === "support" && route.svc ? `<span>Map dots: <b>black</b> gas, <b style="color:#1f5fbf">blue</b> fast charger, <b style="color:#c0392b">red</b> hospital.</span>` : "") +
     `<span><i style="background:${NODATA}"></i>beyond forecast</span><span><i class="night"></i>dark</span><span>Clock times below the miles: when you reach each point.</span>`;
   const pl = x => x && (x.full || x.name) ? (x.full || x.name).split(",").slice(0, 3).join(",") : "";
@@ -325,7 +334,8 @@ function renderDriver(){
   $("#d-ahead").replaceChildren(...ahead.slice(0, 4).map(a => {
     const d = document.createElement("div"); d.className = "row";
     d.innerHTML = `<i style="background:${colOf(a.lv)}"></i><span></span><b></b>`;
-    d.querySelector("span").textContent = `${LEVEL[a.lv]}: ` + (tidy(a.why).filter(w => !/^NWS/.test(w)).sort((x, y) => /closed|held|turned around|never with/i.test(y) - /closed|held|turned around|never with/i.test(x)).slice(0, 2).join(", ") || "nothing significant") + ` · ${a.b.wp.place || ""}`;
+    const top = tidy(a.why).filter(w => !/^NWS/.test(w)).sort((x, y) => /closed|held|turned around|never with/i.test(y) - /closed|held|turned around|never with/i.test(x)).slice(0, 2);
+    d.querySelector("span").innerHTML = `${LEVEL[a.lv]}: ` + (top.map(w => typeof whySpan === "function" ? whySpan(w, m.veh, a.lv) : w).join(", ") || "nothing significant") + ` · ${a.b.wp.place || ""}`;
     d.querySelector("b").textContent = `${fmtT(a.t, false)}`;
     return d; }));
   if (route.svc) {
@@ -344,6 +354,7 @@ function renderDriver(){
   if (typeof renderOasisDriver === "function") renderOasisDriver(k, live, here);
   const cv = $("#d-prof"), sub = {...route};
   drawProfile(cv, route, m, live, "combined", "fill", [], m.bins[k].from);
+  if (typeof renderRoadBar === "function") renderRoadBar($("#d-road"), $("#d-sites"), true);
 }
 /* Keep the screen on in driver mode (Screen Wake Lock: Chrome and Android, Safari on iOS 16.4+). On by default; the
    choice is kept on the device. The browser drops the lock when the page is hidden, so it is taken again on return. */
@@ -378,7 +389,7 @@ $("#d-ref").addEventListener("click", async () => {
   const b = $("#d-ref"); b.disabled = true; b.textContent = "Refreshing…";
   try {
     GRID_CACHE.clear && GRID_CACHE.clear();
-    const wx = await fetchWeather(S.route); S.wx = wx; if (S.opts && S.opts[S.sel]) await ensureAdv(S.opts[S.sel], true); if (S.opts && S.opts[S.sel]) { S.opts[S.sel].wx = wx; await ensureHaz(S.opts[S.sel], true); } if (S.opts && S.opts[S.sel]) { S.opts[S.sel].wx = wx; S.opts[S.sel].models = {}; }
+    const wx = await fetchWeather(S.route); S.wx = wx; if (S.opts && S.opts[S.sel]) await Promise.all(S.opts.map(o => ensureAdv(o, true))); if (S.opts && S.opts[S.sel]) { S.opts[S.sel].wx = wx; await ensureHaz(S.opts[S.sel], true); } if (S.opts && S.opts[S.sel]) { S.opts[S.sel].wx = wx; S.opts[S.sel].models = {}; }
     S.now = Date.now(); replan(S.sim ? S.sim.t0 : null); renderDriver();
   } catch (e) { $("#d-age").textContent = "Couldn't refresh (no signal?). Try again in a few minutes."; b.textContent = "Refresh forecast"; b.disabled = false; return; }
   b.textContent = "Refresh forecast"; b.disabled = false; renderAge();

@@ -45,7 +45,7 @@ function shortBriefing(m, sim){
   for (const s of bad.slice(0, 3)) {
     lines.push(`${LEVEL[s.lv]}: ${s.why.slice(0, 3).join(", ")}, near ${s.places[0] || "mile " + s.from.toFixed(0)}` +
                ` (miles ${s.from.toFixed(0)}–${s.to.toFixed(0)}, ${fmtT(s.t0, false)}–${fmtT(s.t1, false)}).`);
-    items.push({lv:s.lv, why:hiWhy(s.why).slice(0, 2), where:`near ${s.places[0] || "mile " + s.from.toFixed(0)}`,
+    items.push({lv:s.lv, why:hiWhy(s.why), where:`near ${s.places[0] || "mile " + s.from.toFixed(0)}`,
                 span:`miles ${s.from.toFixed(0)}–${s.to.toFixed(0)}, ${fmtT(s.t0, false)}${fmtT(s.t1, false) !== fmtT(s.t0, false) ? "–" + fmtT(s.t1, false) : ""}`}); }
   // steep grades that set the verdict get their own reason line (towing rule)
   const runs = []; let cur = null;
