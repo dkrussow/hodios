@@ -214,12 +214,15 @@ async function oasisForRoute(m, route, sim, opt){
 }
 const KW_CLASS = kw => kw >= 325 ? "fast" : kw >= 250 ? "std" : kw >= 100 ? "slow" : "urban";
 // charger colours: greens and teals only, so they never look like a road caution (yellow) or warning (orange, red)
-// four clearly different hues: green (325-500 kW), sky blue (250), violet (120-150, shared stalls), light grey (72 kW urban)
-const O_DOT = {fast:"#22c55e", std:"#38bdf8", slow:"#e879f9", urban:"#0f1412"};
+// green (325-500 kW) and sky blue (250) stand out; under 250 kW is small faded grey (120-150 filled, 72 a faint ring)
+const O_DOT = {fast:"#22c55e", std:"#38bdf8", slow:"#6b7280", urban:"#0f1412"};
 // Leaflet style for a charger dot: 72 kW is a hollow light ring; temporarily closed is mid grey with a dashed white edge
 function oDotStyle(c, r){
   if (c.status === "CLOSED_TEMP") return {radius:r, color:"#fff", weight:1.5, dashArray:"2 2", fillColor:"#6b7280", fillOpacity:1};
-  const k = KW_CLASS(c.kw); if (k === "urban") return {radius:r, color:"#e5e7eb", weight:2.5, fillColor:"#0f1412", fillOpacity:1};
+  const k = KW_CLASS(c.kw);
+  // under 250 kW: small and faded, so the fast sites stand out (Dave)
+  if (k === "urban") return {radius:Math.round(r*.6), color:"#6b7280", weight:1.5, opacity:.45, fillColor:"#0f1412", fillOpacity:.3};
+  if (k === "slow") return {radius:Math.round(r*.6), color:"#0f1412", weight:1, opacity:.45, fillColor:"#6b7280", fillOpacity:.45};
   return {radius:r, color:"#0f1412", weight:1.5, fillColor:O_DOT[k], fillOpacity:1};
 }
 if (typeof module !== "undefined") module.exports = {oasisParseHours, oasisOpenAt, whFlat, tempFactor, climbKwh, oasisEnergy, oasisAlong, oasisPlan, chargeMin, carKw, reserveAt, KW_CLASS};
