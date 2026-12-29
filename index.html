@@ -101,7 +101,7 @@
       <path d="M0 300 C170 254 310 294 470 250 S800 230 1000 266 V300Z" fill="#3a2716"/>
     </svg>
     <div class="hero-tools">
-      <button type="button" class="btn ghost sm" id="theme-btn" aria-label="Switch to light theme">Light</button>
+      <span class="share-app-msg" role="status" aria-live="polite"></span><button type="button" class="btn ghost sm share-app"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg> Share Hodios</button><button type="button" class="btn ghost sm" id="theme-btn" aria-label="Switch to light theme">Light</button>
       <button type="button" class="btn sm fb-btn" id="fb-open">Send feedback</button>
     </div>
     <div class="hero-in">
@@ -263,6 +263,7 @@
 
     <p class="note" id="sources"></p>
   </section>
+  <footer class="share-foot">Know someone who tows, drives an electric car or crosses mountain passes? <button type="button" class="linkbtn share-app">Share Hodios</button><span class="share-app-msg" role="status" aria-live="polite"></span></footer>
 </div>
 
 <div class="driver" id="driver" hidden>
@@ -321,6 +322,7 @@
 <script src="js/explore.js"></script>
 <script src="js/tour.js"></script>
 <script src="js/feedback.js"></script>
+<script src="js/share-app.js"></script>
 <script src="js/alarm.js"></script>
 <script src="js/theme.js"></script>
 <script>if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});</script>
