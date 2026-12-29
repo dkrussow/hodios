@@ -1,7 +1,7 @@
 /* Hodios cell coverage: 4G LTE coverage tiles built from the FCC National Broadband Map (data/cell/).
    Each 1-degree tile holds 100 x 100 cells of 0.01 degree (about 1 km), 2 bits each:
    0 no data (outside the states we have), 1 no signal, 2 signal outdoors only, 3 signal in a moving car.
-   Limits are Dave's (Dec 26): 30 mi or more with no signal = Caution, over 50 mi = Warning.
+   Dave (Dec 29): cell coverage gaps are Minor only: 30 mi or more with no signal (20 in bad weather or after dark).
    index.json says whose coverage each tile shows: tiles listed in "vz" come from Verizon's own files, the rest
    from all carriers combined (states without a Verizon file yet). Rebuild the tiles to swap data. */
 "use strict";
@@ -76,7 +76,7 @@ function cellLevel(veh, b, bad){
   if (!b.cg) return {lv:0, why:[], scored:0};
   const strict = !!bad, bf = BAD_F[bad] || 1;
   const lim = CELL_LIM.map((x, i) => strict ? Math.max(CELL_FLOOR[i], x*bf) : x);
-  const len = b.cg.len, lv = len > lim[1] ? 3 : len >= lim[0] ? 2 : 0;
+  const len = b.cg.len, lv = len >= lim[0] ? 1 : 0;
   const who = cellWho(b.P[0], b.P[1]);
   const why = lv ? [`${len.toFixed(0)} mi with no cell signal (${who})` + (strict ? (bad === "dark" ? ", stricter after dark" : ", stricter in bad weather") : "")] : [];
   return {lv, why, scored:lv};

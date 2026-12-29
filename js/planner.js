@@ -5,11 +5,18 @@ const LEVEL = ["Clear","Minor","Caution","Warning"];
 const LV_COL = ["#2e7d32","#c9a227","#e07b1a","#c0392b"], NODATA = "#a3aca7";
 const VEH = {
   tow:    {label:"Towing a trailer",                    trailer:true,  grade:[5,6,8],  costing:"truck", range:200},
+  // without a trailer a grade alone is never a Warning (Dave, Dec 29: steeper than 10% = Caution)
   tacoma: {label:"4WD high clearance (Toyota truck)",   trailer:false, grade:[6,8,10], costing:"auto", range:250, gradeMax:2},
-  low:    {label:"2WD or low clearance (needs chains)", trailer:false, grade:[6,8,10], costing:"auto", range:300, chains:true},
-  tesla:  {label:"Electric car",                        trailer:false, grade:[6,8,10], costing:"auto", range:200, ev:true},
+  low:    {label:"2WD or low clearance (needs chains)", trailer:false, grade:[6,8,10], costing:"auto", range:300, chains:true, gradeMax:2},
+  tesla:  {label:"Electric car",                        trailer:false, grade:[6,8,10], costing:"auto", range:200, ev:true, gradeMax:2},
 };
-const WIND_STEPS = [25, 35, 45];           // mph gusts: annoyance and fuel / affects driving / slow down
+/* Wind levels (Dave, Dec 29). Towing: gusts over 50 mph = Warning, 35 to 50 = Caution, 25 to 35 = Minor.
+   Not towing: wind is Minor (gusts 25 mph and up), Caution only for gusts of 60 mph or more. */
+const WIND_STEPS = [25, 35, 50], WIND_CAR = [25, 60];
+function windLevel(veh, gust){
+  if (veh.trailer) return gust > WIND_STEPS[2] ? 3 : gust >= WIND_STEPS[1] ? 2 : gust >= WIND_STEPS[0] ? 1 : 0;
+  return gust >= WIND_CAR[1] ? 2 : gust >= WIND_CAR[0] ? 1 : 0;
+}
 const H3 = 3600e3;
 
 function bearing(a, b){
@@ -63,7 +70,7 @@ function buildModel(route, wx, veh){
 /* Grade level for one mile. Towing, or "Check grades" ticked: the vehicle's steps (towing 5/6/8%, others 6/8/10%).
    Any other vehicle (grades not checked): steeper than 10% is a yellow notice only; nothing below that counts. */
 function gradeLevel(veh, ag){
-  if (veh.noGrade) return ag > 10 ? 1 : 0;
+  if (veh.noGrade) return ag > 10 ? 2 : 0;
   return Math.min(veh.gradeMax ?? 3, ag >= veh.grade[2] ? 3 : ag >= veh.grade[1] ? 2 : ag >= veh.grade[0] ? 1 : 0);
 }
 /* Roads a trailer must never use (Dave's never-roads). box = [latMin, latMax, lonMin, lonMax]. */
@@ -126,20 +133,23 @@ function conditions(m, bin, t){
     slow = Math.min(slow, .7);
   } else if (snowHr > 0.02) { wl = Math.max(wl, 1); why.push("Light snow"); slow = Math.min(slow, .85); }
   if (!chains && !snowHr && cold && rainHr > 0.01) { wl = Math.max(wl, 2); why.push(`Wet road at ${tF.toFixed(0)}°F, ice possible`); }
-  if (!cold && rainHr >= .15) { wl = Math.max(wl, 1); why.push("Heavy rain"); }
+  const rainLv = !cold && rainHr >= .15 ? 2 : 0;   // heavy rain = Caution (Dave, Dec 29); on its own it doesn't make a steep grade a Warning
+  if (rainLv) why.push("Heavy rain");
   if (vis != null && vis < 400) { wl = Math.max(wl, 2); why.push("Low visibility"); }
   const slick = ice > 0 || heavy || chains || snowHr > 0.02 || (cold && rainHr > 0.01);   // something on the road, not just fog
   for (const a of alertsAt(m.wx, bin.wp, t)) {
     const e = a.event;
     if (/Lake Wind/.test(e)) { if (veh.trailer) { wd = Math.max(wd, 1); why.push("NWS " + e); } }
     else if (/Blizzard Warning|Ice Storm Warning|Snow Squall|Dust Storm Warning|Extreme Cold Warning|Flash Flood Warning/.test(e)) { wl = 3; why.push("NWS " + e); }
-    else if (/Winter Storm Warning/.test(e)) { wl = Math.max(wl, veh.trailer && (snowHr || snow12) ? 3 : 2); why.push("NWS " + e); }
+    else if (/Winter Storm Warning/.test(e)) { wl = Math.max(wl, 2); why.push("NWS " + e); }   // Caution; the snow itself still raises chains or heavy snow
     else if (/Avalanche Warning/.test(e)) { wl = 3; why.push("NWS " + e); }
     else if (/Avalanche/.test(e)) { wl = Math.max(wl, 2); why.push("NWS " + e); }
     else if (/Blowing Dust|Dust Advisory|Freezing Fog|Freezing Spray|Flood Warning|Cold Weather Advisory|Wind Chill Warning/.test(e)) { wl = Math.max(wl, 2); why.push("NWS " + e); }
     else if (/Winter Storm Watch|Blizzard Watch|Ice Storm Watch|Winter Weather Advisory|Freeze|Dense Fog|Flood Advisory|Flood Watch|Wind Chill/.test(e)) { wl = Math.max(wl, 1); why.push("NWS " + e); }
     else if (/High Wind Watch|Extreme Wind Watch/.test(e)) { wd = Math.max(wd, 1); why.push("NWS " + e); }
-    else if (/High Wind Warning|Extreme Wind/.test(e)) { wd = Math.max(wd, veh.trailer ? 3 : 2); why.push("NWS " + e); }
+    else if (/Extreme Wind/.test(e)) { wd = Math.max(wd, veh.trailer ? 3 : 2); why.push("NWS " + e); }
+    // general wind warnings and advisories are Minor without a trailer (Dave, Dec 29)
+    else if (/High Wind Warning/.test(e)) { wd = Math.max(wd, veh.trailer ? 3 : 1); why.push("NWS " + e); }
     else if (/Wind Advisory/.test(e)) { wd = Math.max(wd, veh.trailer ? 2 : 1); why.push("NWS " + e); }
   }
   // Caltrans closures and chain controls on this mile
@@ -152,16 +162,16 @@ function conditions(m, bin, t){
     if (av.level >= 4 || av.warning) { wl = 3; why.push(`Avalanche danger ${av.warning ? "warning" : av.danger} (${av.name})`); }
     else if (av.level === 3) { wl = Math.max(wl, 1); why.push(`Avalanche danger considerable (${av.name})`); }
   }
-  let lvw = gust >= WIND_STEPS[2] ? 3 : gust >= WIND_STEPS[1] ? 2 : gust >= WIND_STEPS[0] ? 1 : 0;
+  const lvw = windLevel(veh, gust);
   let cross = 0, headw = 0;
   if (dir != null) { const ang = (dir - bin.head) * Math.PI/180; cross = Math.abs(Math.sin(ang)); headw = Math.cos(ang); }
-  if (veh.trailer && gust >= WIND_STEPS[1] && cross > .7) lvw = 3;
   if (lvw) why.push(`Gusts ${gust.toFixed(0)} mph${cross > .7 ? " crosswind" : headw > .5 ? " headwind" : ""}`);
   wd = Math.max(wd, lvw);
   if (wd >= 3) slow = Math.min(slow, .85);
   const night = sunAlt(bin.P[0], bin.P[1], t) < -0.83;
+  const wlGrade = wl; wl = Math.max(wl, rainLv);
   let cl = Math.max(wl, wd);
-  if (wl >= 2 && bin.gl >= 2 && !bin.never) { cl = 3; why.push(slick ? `Snow or ice on a ${Math.abs(bin.grade).toFixed(0)}% grade` : `Poor conditions on a ${Math.abs(bin.grade).toFixed(0)}% grade`); }
+  if (wlGrade >= 2 && bin.gl >= 2 && !bin.never) { cl = 3; why.push(slick ? `Snow or ice on a ${Math.abs(bin.grade).toFixed(0)}% grade` : `Poor conditions on a ${Math.abs(bin.grade).toFixed(0)}% grade`); }
   if (bin.never) why.push(`${bin.never}: never with a trailer`);
   const alerts = alertsAt(m.wx, bin.wp, t).map(a => a.event);
   return {wl, wd, cl, slow, night, why, tF, gust, wind, dir, cross, headw, snowHr, snow6, snow12, snow24, rainHr, vis, ice, alerts};

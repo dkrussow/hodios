@@ -107,7 +107,7 @@ function routeWhy(m, sim){
   const seen = new Set(), out = [];
   const idx = sim.bins.map((r, i) => i).filter(i => sim.bins[i].cl >= 2 || m.bins[i].gl >= 3).sort((a, b) => Math.max(sim.bins[b].cl, m.bins[b].gl) - Math.max(sim.bins[a].cl, m.bins[a].gl));
   for (const i of idx) { const r = sim.bins[i], b = m.bins[i];
-    const w = (tidy(r.why || []).find(x => !/stricter limits|^Light |^Heavy rain/.test(x)) || (b.gl >= 3 ? `${Math.abs(b.grade).toFixed(0)}% grade` : "")).replace(/^Support: /, "");
+    const w = (tidy(r.why || []).find(x => !/stricter limits|^Light /.test(x)) || (b.gl >= 3 ? `${Math.abs(b.grade).toFixed(0)}% grade` : "")).replace(/^Support: /, "");
     const key = w.replace(/\d+/g, "#"); if (!w || seen.has(key)) continue; seen.add(key);
     out.push(w + (b.wp.place ? ` near ${b.wp.place}` : "")); if (out.length >= 2) break; }
   return out;
@@ -168,14 +168,19 @@ function renderAll(){
     tip.innerHTML = `<div><b>Leave ${fmtT(r.t0)}</b></div><div>${fmtDur(r.hours)} driving, arrive ${fmtT(r.arrive, false)}${isFinite(r.score) ? ` · risk ${Math.round(r.score)}` : ""}</div>${bm === "risk" && r.parts && isFinite(r.score) ? `<div>${RISK_PARTS.map(([k, , n]) => `${n} ${Math.round(r.parts[k])}`).join(", ")}</div>` : ""}<div><span class="lv l${r.nodata ? -1 : r.worst}">${r.nodata ? "No data" : LEVEL[r.worst]}</span> worst stretch</div>`;
     tip.hidden = false; tip.style.left = Math.min(e.offsetX + 12, $("#win").clientWidth - tip.offsetWidth) + "px"; tip.style.top = "0px"; };
   $("#win").onmouseleave = () => $("#wtip").hidden = true;
+  const L = m.sup ? m.sup.lim : [], gl3 = L.length === 3, wc = m.veh.trailer;
   const lg = S.layer === "grade"
-    ? [`under ${m.veh.grade[0]}%`, `${m.veh.grade[0]}–${m.veh.grade[1]}%`, `${m.veh.grade[1]}–${m.veh.grade[2]}%`, `${m.veh.grade[2]}% and over`]
-    : S.layer === "support" ? (route.svc ? [`stops within ${m.sup.lim[0]} mi`, "", (m.veh.ev ? `fast-charger gap over ${m.sup.lim[0]} mi or ER over 60 mi` : `gas gap over ${m.sup.lim[0]} mi, 2 or fewer stations in 50 mi, or ER over 60 mi`), (m.veh.ev ? `charger gap over ${Math.round(m.sup.lim[1])} mi or ER over 100 mi` : `gas gap over ${Math.round(m.sup.lim[1])} mi, 1 or no station in 80 mi, or ER over 100 mi`)]
+    ? (m.veh.noGrade ? ["10% or less", "", "steeper than 10%", ""]
+       : [`under ${m.veh.grade[0]}%`, `${m.veh.grade[0]}–${m.veh.grade[1]}%`, `${m.veh.grade[1]}%${(m.veh.gradeMax ?? 3) >= 3 ? `–${m.veh.grade[2]}%` : " and over"}`, (m.veh.gradeMax ?? 3) >= 3 ? `${m.veh.grade[2]}% and over` : ""])
+    : S.layer === "support" ? (route.svc ? [`stops within ${L[0]} mi`, gl3 ? `gas gap over ${L[0]} mi` : "",
+        (m.veh.ev ? `fast-charger gap over ${L[0]} mi or ER over 60 mi` : `gas gap over ${L[1]} mi, 2 or fewer stations in 50 mi, or ER over 60 mi`),
+        (m.veh.ev ? `charger gap over ${Math.round(L[1])} mi or ER over 100 mi` : `gas gap over ${Math.round(L[2])} mi, 1 or no station in 80 mi, or ER over 100 mi`)]
                                          : ["", "", "", "loading gas stations, chargers and hospitals…"])
-    : S.layer === "wind" ? ["gusts under 25 mph", "25–35: fuel, annoyance", "35–45: affects driving", "45+ or trailer crosswind 35+"]
-    : ["clear", "minor", "caution (chains for 4WD, wet near freezing)", "warning (chains with trailer, heavy snow)"];
+    : S.layer === "wind" ? (wc ? ["gusts under 25 mph", "25–35 mph", "35–50 mph", "over 50 mph (towing)"]
+                               : ["gusts under 25 mph", "25 mph and up, wind advisories", "60 mph and up", ""])
+    : ["clear", "minor", "caution (chain control likely, heavy rain, winter storm warning)", "warning (chains required, road closed, heavy snow)"];
   $("#legend").innerHTML = lg.map((t, i) => t ? `<span><i style="background:${LV_COL[i]}"></i>${t}</span>` : "").join("") +
-    (S.layer === "support" && m.cell ? `<span>Cell signal: caution at 30 mi without signal, warning over 50 mi (${m.cell.carrier}).</span>` : "") +
+    (S.layer === "support" && m.cell ? `<span>Cell signal: minor at 30 mi or more without signal (${m.cell.carrier}).</span>` : "") +
     (S.layer === "support" && route.svc ? `<span>Map dots: <b>black</b> gas, <b style="color:#1f5fbf">blue</b> fast charger, <b style="color:#c0392b">red</b> hospital.</span>` : "") +
     `<span><i style="background:${NODATA}"></i>beyond forecast</span><span><i class="night"></i>dark</span><span>Clock times below the miles: when you reach each point.</span>`;
   const pl = x => x && (x.full || x.name) ? (x.full || x.name).split(",").slice(0, 3).join(",") : "";
