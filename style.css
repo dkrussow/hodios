@@ -250,3 +250,11 @@ canvas#profile{touch-action:pan-y}
 .o-sheet-in ul{margin:0;padding-left:18px}.o-sheet-in li{padding:3px 0}.o-sheet-in li small{color:#a3b2ab}
 .o-big{display:grid;gap:4px;margin:12px 0;font-size:1.05rem}.o-big select,.o-big input{font-size:1.25rem;padding:12px;min-height:52px}
 .o-results{list-style:none;padding:0;margin:0;display:grid;gap:8px}.o-results li{background:#1a211e;border-radius:12px;padding:10px}
+.o-rate{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:6px}.o-rate .stars{color:#e9c46a}
+.loo-ic{width:20px;height:20px;vertical-align:-5px}.o-quote{margin:4px 0 0;font-style:italic}
+.o-stars{border:0;padding:0;margin:10px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center}.o-stars legend{margin-bottom:4px;font-size:1.05rem}
+.o-stars label{position:relative}.o-stars input{position:absolute;opacity:0}
+.o-stars span{display:grid;place-items:center;width:52px;height:48px;border-radius:12px;border:1px solid #4a5a53;font:700 1.2rem system-ui}
+.o-stars input:checked+span{background:#e9c46a;color:#1a1408;border-color:#e9c46a}
+.o-flags{display:grid;gap:8px;margin:10px 0}.o-flags .check{display:flex;gap:8px;align-items:center;font-size:1.05rem}.o-flags input{width:22px;height:22px}
+.o-big textarea{font-size:1.1rem;padding:10px}
