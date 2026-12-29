@@ -351,7 +351,13 @@ function odSliderHTML(){
 }
 function odBtnsHTML(next){
   return `<div class="o-btns">${next ? `<a class="btn go" target="_blank" rel="noopener" href="${goToLink({lat:next.site.lat, lon:next.site.lon})}">Go to</a>
-    <button class="btn ghost" type="button" id="o-skip">Skip</button>` : ""}<button class="btn ghost o-nearest" type="button" id="o-near">⚡ Nearest</button></div>`;
+    <button class="btn ghost" type="button" id="o-skip">Skip</button>` : ""}<button class="btn ghost o-nearest" type="button" id="o-near">⚡ Nearest</button>${odBattBtn()}</div>`;
+}
+/* Battery shortcut beside Go to / Skip / Nearest: shows the level Oasis is using; tapping opens the phone's number wheel to set it. */
+function odBattBtn(){
+  const p = OD.plan, cur = p && p.socNow != null ? Math.round(p.socNow) : null, set = p && p.socFrom === "now";
+  return `<label class="btn o-batt ${set ? "set" : ""}" title="Set the battery % the car shows now; Oasis re-plans from it">🔋 Battery <span>${cur != null ? cur + "%" : "?"}</span><small>${set ? "set by you · tap to change" : "estimate · tap to set"}</small>
+    <select id="o-now2" aria-label="Battery now, percent">${Array.from({length:100}, (_, i) => 100 - i).map(v => `<option value="${v}" ${v === cur ? "selected" : ""}>${v}%</option>`).join("")}</select></label>`;
 }
 let odKey = "", odBusy = false;
 async function renderOasisDriver(k, live, here, force){
@@ -413,6 +419,7 @@ function odWire(){
   $id("o-skip")?.addEventListener("click", () => { const nx = OD.plan.stops[0]; if (nx) { OD.skip.add(nx.site.id); re(); } });
   $id("o-unskip")?.addEventListener("click", () => { OD.skip.clear(); re(); });
   $id("o-unpickall")?.addEventListener("click", () => { oPicks().clear(); re(); if (S.oasis) renderOasis(); });
+  $id("o-now2")?.addEventListener("change", e => { const v = +e.target.value; OD.now = v ? {soc:v, mile:S.m.bins[OD.k].from} : null; re(); });
   $id("o-near")?.addEventListener("click", () => { OD.nearOpen = !OD.nearOpen; if (OD.nearOpen) odNearest(); else $id("o-nearlist").innerHTML = ""; });
   $id("o-now").addEventListener("change", e => { const v = +e.target.value; OD.now = v ? {soc:v, mile:S.m.bins[OD.k].from} : null; re(); });
   $id("o-search-open").addEventListener("click", odSearchOpen);
