@@ -160,7 +160,7 @@ function conditions(m, bin, t){
     if (lag) why.push(`${snow24.toFixed(0)} in of snow in the last 24 hr; road may still be covered`);
     if (veh.trailer) { wl = 3; why.push("Chain control likely (trailer: don't go)"); }
     else if (veh.chains) { wl = 3; why.push("Chain control likely (2WD or low clearance: chains required)"); }
-    else if (veh.ev) { wl = 3; why.push("Chain control likely (electric car: Warning)"); }   // Dave, Dec 29: Warning for 2WD and electric, Caution for 4WD
+    else if (veh.ev) { wl = 3; why.push("Chain control likely (electric car: chains may be required)"); }   // Dave, Dec 29: Warning for 2WD and electric, Caution for 4WD
     else { wl = Math.max(wl, 2); why.push("Chain control likely (4WD/AWD OK, slower)"); }
     slow = Math.min(slow, .7);
   } else if (snowHr > 0.02) { wl = Math.max(wl, veh.trailer || veh.chains ? 2 : 1); why.push("Light snow"); slow = Math.min(slow, .85); }   // Caution towing or 2WD (Dave, Dec 29)

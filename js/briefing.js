@@ -7,6 +7,7 @@ const fmtDur = h => { const m = Math.round(h*60); return `${Math.floor(m/60)} h 
 const uniq = a => [...new Set(a)];
 /* Merge "Gusts N mph ..." reasons into one line with the highest gust. */
 function tidy(why){
+  why = mergeChains(why);
   const lag = why.filter(w => /in of snow in the last 24/.test(w));
   why = why.filter(w => !/in of snow in the last 24/.test(w));
   if (lag.length) why.unshift(`${Math.max(...lag.map(w => +w.match(/\d+/)[0]))} in of snow in the last 24 hr; road may still be covered`);
@@ -21,6 +22,22 @@ function tidy(why){
   return [...rest, `Gusts to ${mx} mph${cross ? " crosswind" : head ? " headwind" : ""}`];
 }
 
+/* Caltrans lists every checkpoint of one chain control (Drum, Yuba Gap, Kingvale… Truckee): one line per status,
+   "Caltrans chain control R-2, Drum to Truckee (9 checkpoints, reported 12:11 PM)", trucks on their own plain line. */
+function mergeChains(why){
+  const RX = [[/^Caltrans chain control (\S+) at (.+?) \(reported ([^)]+)\)$/, (s, pl, n, t) => `Caltrans chain control ${s}, ${pl} (${n} checkpoints, reported ${t})`],
+              [/^Truck chain requirement (\S+) at (.+?), chains are up \(Caltrans, reported ([^)]+)\)$/, (s, pl, n, t) => `Truck chain requirement ${s}, ${pl} (${n} checkpoints, Caltrans, reported ${t})`]];
+  const groups = new Map(), out = [];
+  for (const w of why) {
+    const k = RX.findIndex(([rx]) => rx.test(w)); if (k < 0) { out.push(w); continue; }
+    const [, s, place, t] = w.match(RX[k][0]), key = k + s;
+    if (!groups.has(key)) { groups.set(key, {k, s, places:[], t, at:out.length, first:w}); out.push(null); }
+    const g = groups.get(key); if (!g.places.includes(place)) g.places.push(place); g.t = t;
+  }
+  for (const g of groups.values()) out[g.at] = g.places.length < 2 ? g.first
+    : RX[g.k][1](g.s, `${g.places[0]} to ${g.places[g.places.length-1]}`, g.places.length, g.t);
+  return out;
+}
 /* Consecutive bins at or above a level, as stretches with places and times. */
 function stretches(m, sim, minLevel, key = "cl"){
   const out = []; let cur = null;

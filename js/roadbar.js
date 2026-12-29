@@ -59,7 +59,10 @@ function roadAlerts(m, sim, k0 = 0){
         if (a.kind === "closed") add("closed", `${rt} closed at ${a.place}${rep}`, b, t);
         else if (a.kind === "held") add("closed", `All traffic held on ${rt} at ${a.place}${rep}`, b, t);
         else if (a.kind === "trailers") add("chains", `Trailers turned around on ${rt} at ${a.place}${rep}`, b, t);
-        else if (!a.kind) add("chains", `Chain control ${a.status} on ${rt} at ${a.place}${rep}`, b, t);
+        else if (!a.kind) { const key = `chains|cc|${a.status}|${rt}`, g = out.get(key);   // one line for all checkpoints of one control
+          if (!g) out.set(key, {key, sev:"chains", mile:b.from, t, st:stateAt(b.P), places:[a.place], txt:`Chain control ${a.status} on ${rt} at ${a.place}${rep}`});
+          else if (!g.places.includes(a.place)) { g.places.push(a.place);
+            g.txt = `Chain control ${a.status} on ${rt}, ${g.places[0]} to ${a.place} (${g.places.length} checkpoints${rep.replace(" (", ", ")}`; } }
       }
     }
     // Washington pass reports (hazards.js) only come through as reasons

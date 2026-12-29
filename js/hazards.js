@@ -117,7 +117,7 @@ function hazardLayers(route){
   for (const f of hz.fires || []) out.push(L.geoJSON({type:"MultiPolygon", coordinates:f.polys}, {style:{color:"#b3261e", weight:2, fillColor:"#e4572e", fillOpacity:.25}})
     .bindTooltip(`${f.name} fire · ${Math.round(f.acres || 0).toLocaleString()} acres${f.contained != null ? ` · ${Math.round(f.contained)}% contained` : ""} (NIFC)`));
   for (const p of hz.wa || []) { const near = route.P.some((q, i) => i % 5 === 0 && hav(q, p.p) < 3000); if (!near) continue;
-    out.push(L.circleMarker(p.p, {radius:7, color:"#fff", weight:2, fillColor:"#1f5fbf", fillOpacity:1})
+    out.push(L.marker(p.p, {icon:L.divIcon({className:"", html:'<span class="chain-pin" aria-hidden="true">❄</span>', iconSize:[20, 20], iconAnchor:[10, 10]}), keyboard:false})
       .bindTooltip(`WSDOT ${p.name}: ${p.rs.map(r => `${r.dir}: ${r.text}`).join(" · ") || "no restrictions"} · ${p.cond}`)); }
   return out;
 }
