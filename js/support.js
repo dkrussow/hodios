@@ -1,10 +1,10 @@
 /* Hodios support: gas stations, fast chargers, and hospitals along the route (OpenStreetMap via Overpass),
    and per-mile support levels from the gaps between them. Limits are Dave's (proposal, Dec 26):
-   gas gap over 60 mi = Caution, over 100 mi (or 40% of the vehicle's range) = Warning;
+   gas gap over 40 mi = Minor (Dave, Dec 29), over 60 mi = Caution, over 100 mi (or 40% of the vehicle's range) = Warning;
    fast-charger gap over 100 / 150 mi; nearest ER over 60 / 100 mi. Cell coverage comes in a later step. */
 "use strict";
 const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
-const SUP = {gas:[60, 100], ev:[100, 150], er:[60, 100], rangeFrac:.4,
+const SUP = {gas:[40, 60, 100], ev:[100, 150], er:[60, 100], rangeFrac:.4,
              // density (Dave, Dec 26): 2 or fewer stations in a 50-mile stretch = Caution, 1 or none in 80 miles = Warning
              dens:[{win:50, max:2, lv:2}, {win:80, max:1, lv:3}]};
 const SVC_KIND = {fuel:"Gas", ev:"Fast charger", food:"Food", er:"Hospital"};
@@ -88,7 +88,8 @@ function gapsOf(miles, total){
   for (let i = 1; i < xs.length; i++) out.push({from:xs[i-1], to:xs[i], len:xs[i]-xs[i-1]});
   return out;
 }
-const lvOf = (x, lim) => x > lim[1] ? 3 : x > lim[0] ? 2 : 0;
+/* Level from limits: two limits = Caution / Warning, three = Minor / Caution / Warning. */
+const lvOf = (x, lim) => { let lv = 0; lim.forEach((v, i) => { if (x > v) lv = 3 - (lim.length - 1 - i); }); return lv; };
 
 /* Stations inside the window of `win` miles around a mile, the window slid to stay inside the route. */
 function countIn(sorted, mile, win, total){
@@ -101,7 +102,7 @@ function countIn(sorted, mile, win, total){
 /* One risk score for every trip (Dave, Dec 28): the old per-trip presets (Cautious / Standard / Self-reliant) are gone.
    Support and cell limits are the Standard ones and always count toward the trip's color; they get stricter in bad weather or darkness. */
 // stricter limits: weather Caution or worse x0.6, darkness alone x0.8, never below these floors
-const BAD_F = {weather:.6, dark:.8}, BAD_FLOOR = {gas:[45, 70], ev:[70, 110], er:[45, 75]};
+const BAD_F = {weather:.6, dark:.8}, BAD_FLOOR = {gas:[30, 45, 70], ev:[70, 110], er:[45, 75]};
 
 /* Per-bin support facts (gap, density, nearest ER) and the level in good daylight. */
 function applySupport(bins, route, veh){
@@ -109,7 +110,7 @@ function applySupport(bins, route, veh){
   const total = route.miles, ev = !!veh.ev;
   const energy = svc.pois.filter(p => p.kind === (ev ? "ev" : "fuel") && p.off < 2.2).map(p => p.mile);
   const gaps = gapsOf(energy, total);
-  const lim = ev ? SUP.ev : [SUP.gas[0], Math.min(SUP.gas[1], veh.range*SUP.rangeFrac)];
+  const lim = ev ? SUP.ev : [SUP.gas[0], SUP.gas[1], Math.min(SUP.gas[2], veh.range*SUP.rangeFrac)];
   const ers = svc.pois.filter(p => p.kind === "er");
   const sup = {gaps, lim, ev, range:veh.range};
   let g = 0;
