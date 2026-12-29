@@ -151,11 +151,13 @@ function advisoryAt(veh, bin, t){
     if (a.type === "chains" && t <= a.fetchedAt + CC_HOURS*H3) {
       const strict = veh.trailer || veh.chains, rep = `(Caltrans, reported ${fmtT(a.fetchedAt, false)})`;
       if (a.kind === "closed") { lv = 3; why.push(`Road closed at ${a.place} ${rep}`); }
-      else if (a.kind === "held") { lv = Math.max(lv, veh.trailer ? 3 : 2); why.push(`All traffic held at ${a.place} ${rep}`); }
+      else if (a.kind === "held") { lv = 3;   // all traffic held = Warning for everyone (Dave, Dec 29)
+        why.push(`All traffic held at ${a.place} ${rep}`); }
       else if (a.kind === "trailers") { lv = Math.max(lv, veh.trailer ? 3 : 2); why.push(`Trailers being turned around at ${a.place}, traction problems ${rep}`); }
       else if (a.kind === "doubles") { lv = Math.max(lv, veh.trailer ? 2 : 1); why.push(`Trucks with doubles turned around at ${a.place} ${rep}`); }
-      else if (a.kind) { lv = Math.max(lv, strict ? 3 : 1); why.push(`Truck chain requirement ${a.status} at ${a.place}, chains are up ${rep}`); }
-      else { const l = a.level >= 3 || strict ? 3 : a.level === 2 ? 2 : 1;
+      else if (a.kind) { lv = Math.max(lv, 2);   // truck-only chain rule = Caution for every vehicle (Dave, Dec 29)
+        why.push(`Truck chain requirement ${a.status} at ${a.place}, chains are up ${rep}`); }
+      else { const l = a.level >= 3 || strict ? 3 : 2;   // 4WD/AWD: R-1 and R-2 = Caution (Dave, Dec 29)
         lv = Math.max(lv, l); why.push(`Caltrans chain control ${a.status} at ${a.place} (reported ${fmtT(a.fetchedAt, false)})`); }
     }
   }

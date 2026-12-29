@@ -142,12 +142,12 @@ function whyClass(w, veh, lv = 0){
   if (/\bclosed\b|held at|traffic held|turned around|never with|don't go|Heavy snow|Freezing rain|Blizzard|Ice Storm|Snow Squall|Dust Storm Warning|Extreme Cold Warning|Flash Flood Warning|Avalanche Warning|Avalanche danger (warning|high|extreme)|fire on the route|Snow or ice on a|Poor conditions on a/i.test(w)) return "w3";
   if (/chain|\bR-?[123]\b|traction tires|traction devices/i.test(w)) return "wc";
   const g = w.match(/^Gusts (?:to )?(\d+)/);
-  if (g) { const l = windLevel(veh || {}, +g[1]); return l >= 3 ? "w3" : l === 2 ? "w2" : ""; }
+  if (g) { const l = veh && veh.trailer && +g[1] >= WIND_CROSS && /crosswind/.test(w) ? 3 : windLevel(veh || {}, +g[1]); return l >= 3 ? "w3" : l === 2 ? "w2" : ""; }
   // general wind warnings and advisories are Minor without a trailer: plain text then
   if (/High Wind Warning|Wind Advisory/i.test(w)) return veh && veh.trailer ? (/Warning/.test(w) ? "w3" : "w2") : "";
   if (/Winter Storm Warning|Heavy rain|Avalanche|Blowing Dust|Freezing Fog|Freezing Spray|Flood Warning|Cold Weather Advisory|Wind Chill Warning|ice possible|Low visibility|\(unhealthy\)|very unhealthy|hazardous/i.test(w)) return "w2";
   const gr = w.match(/^(\d+(?:\.\d)?)% (grade|climb|downgrade)/);
-  if (gr && veh) { const p = +gr[1], s = veh.grade; return veh.noGrade ? (p > 10 ? "wc" : "") : p >= s[2] && (veh.gradeMax ?? 3) >= 3 ? "w3" : p >= s[1] ? "w2" : ""; }
+  if (gr && veh) { const l = gradeLevel(veh, +gr[1]); return veh.noGrade ? (l ? "wc" : "") : l >= 3 ? "w3" : l === 2 ? "w2" : ""; }
   if (lv >= 2 && /mi between|gas stations? in|no cell signal|hospital/i.test(w) && !/notice only/.test(w)) return "w" + lv;
   return "";
 }

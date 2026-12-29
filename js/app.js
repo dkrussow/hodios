@@ -171,12 +171,12 @@ function renderAll(){
   const L = m.sup ? m.sup.lim : [], gl3 = L.length === 3, wc = m.veh.trailer;
   const lg = S.layer === "grade"
     ? (m.veh.noGrade ? ["10% or less", "", "steeper than 10%", ""]
-       : [`under ${m.veh.grade[0]}%`, `${m.veh.grade[0]}–${m.veh.grade[1]}%`, `${m.veh.grade[1]}%${(m.veh.gradeMax ?? 3) >= 3 ? `–${m.veh.grade[2]}%` : " and over"}`, (m.veh.gradeMax ?? 3) >= 3 ? `${m.veh.grade[2]}% and over` : ""])
+       : [`under ${m.veh.grade[0]}%`, `${m.veh.grade[0]}–${m.veh.grade[1]}%`, `${m.veh.grade[1]}%${(m.veh.gradeMax ?? 3) >= 3 ? `–${m.veh.grade[2]}%` : " and over"}`, (m.veh.gradeMax ?? 3) >= 3 ? `over ${m.veh.grade[2]}%, or steep and twisty` : ""])
     : S.layer === "support" ? (route.svc ? [`stops within ${L[0]} mi`, gl3 ? `gas gap over ${L[0]} mi` : "",
         (m.veh.ev ? `fast-charger gap over ${L[0]} mi or ER over 60 mi` : `gas gap over ${L[1]} mi, 2 or fewer stations in 50 mi, or ER over 60 mi`),
         (m.veh.ev ? `charger gap over ${Math.round(L[1])} mi or ER over 100 mi` : `gas gap over ${Math.round(L[2])} mi, 1 or no station in 80 mi, or ER over 100 mi`)]
                                          : ["", "", "", "loading gas stations, chargers and hospitals…"])
-    : S.layer === "wind" ? (wc ? ["gusts under 25 mph", "25–35 mph", "35–50 mph", "over 50 mph (towing)"]
+    : S.layer === "wind" ? (wc ? ["gusts under 25 mph", "25–35 mph", "35–50 mph", "over 50 mph, or crosswind 40+"]
                                : ["gusts under 25 mph", "25 mph and up, wind advisories", "60 mph and up", ""])
     : ["clear", "minor", "caution (chain control likely, heavy rain, winter storm warning)", "warning (chains required, road closed, heavy snow)"];
   $("#legend").innerHTML = lg.map((t, i) => t ? `<span><i style="background:${LV_COL[i]}"></i>${t}</span>` : "").join("") +

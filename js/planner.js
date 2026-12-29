@@ -4,7 +4,7 @@
 const LEVEL = ["Clear","Minor","Caution","Warning"];
 const LV_COL = ["#2e7d32","#c9a227","#e07b1a","#c0392b"], NODATA = "#a3aca7";
 const VEH = {
-  tow:    {label:"Towing a trailer",                    trailer:true,  grade:[5,6,8],  costing:"truck", range:200},
+  tow:    {label:"Towing a trailer",                    trailer:true,  grade:[5,8,10],  costing:"truck", range:200},
   // without a trailer a grade alone is never a Warning (Dave, Dec 29: steeper than 10% = Caution)
   tacoma: {label:"4WD high clearance (Toyota truck)",   trailer:false, grade:[6,8,10], costing:"auto", range:250, gradeMax:2},
   low:    {label:"2WD or low clearance (needs chains)", trailer:false, grade:[6,8,10], costing:"auto", range:300, chains:true, gradeMax:2},
@@ -12,7 +12,7 @@ const VEH = {
 };
 /* Wind levels (Dave, Dec 29). Towing: gusts over 50 mph = Warning, 35 to 50 = Caution, 25 to 35 = Minor.
    Not towing: wind is Minor (gusts 25 mph and up), Caution only for gusts of 60 mph or more. */
-const WIND_STEPS = [25, 35, 50], WIND_CAR = [25, 60];
+const WIND_STEPS = [25, 35, 50], WIND_CAR = [25, 60], WIND_CROSS = 40;
 function windLevel(veh, gust){
   if (veh.trailer) return gust > WIND_STEPS[2] ? 3 : gust >= WIND_STEPS[1] ? 2 : gust >= WIND_STEPS[0] ? 1 : 0;
   return gust >= WIND_CAR[1] ? 2 : gust >= WIND_CAR[0] ? 1 : 0;
@@ -57,6 +57,7 @@ function buildModel(route, wx, veh){
     bins.push({a, b, mile, from:d[a]/M_PER_MI, to:d[b]/M_PER_MI, P:P[mid], z:noZ ? NaN : zmax, noZ, grade:g, gl:never ? 3 : gl, never,
                head:bearing(P[a], P[b]), sec, wp, road:route.N[mid]||"", av});
   }
+  if (veh.trailer) markTwisty(bins, route);
   const sup = typeof applySupport === "function" ? applySupport(bins, route, veh) : null;
   const cell = typeof applyCell === "function" ? applyCell(bins, route, veh) : null;
   if (typeof applyAdvisories === "function") applyAdvisories(bins, route);
@@ -67,11 +68,38 @@ function buildModel(route, wx, veh){
   return {bins, wx, veh, wxEnd, gaps:dataGaps(route, wx, bins), per, sup, cell, haz:route.haz || null, baseSec: bins.reduce((x, b) => x + b.sec, 0)};
 }
 
-/* Grade level for one mile. Towing, or "Check grades" ticked: the vehicle's steps (towing 5/6/8%, others 6/8/10%).
+/* Grade level for one mile. Towing, or "Check grades" ticked: the vehicle's steps (towing: 5% Minor, 8% Caution,
+   steeper than 10% Warning (Dave, Dec 29); others 6% Minor, 8% Caution).
    Any other vehicle (grades not checked): steeper than 10% is a yellow notice only; nothing below that counts. */
 function gradeLevel(veh, ag){
   if (veh.noGrade) return ag > 10 ? 2 : 0;
-  return Math.min(veh.gradeMax ?? 3, ag >= veh.grade[2] ? 3 : ag >= veh.grade[1] ? 2 : ag >= veh.grade[0] ? 1 : 0);
+  return Math.min(veh.gradeMax ?? 3, ag > veh.grade[2] ? 3 : ag >= veh.grade[1] ? 2 : ag >= veh.grade[0] ? 1 : 0);
+}
+/* Steep, twisty mountain roads like the west side of CA-108 Sonora Pass (Dave, Dec 29): Warning with a trailer.
+   A mile is steep and twisty when its grade is 7% or more and it has 2 or more tight turns (50 degrees within 60 m,
+   a radius under about 70 m) or a hairpin (120 degrees within 150 m). Three such miles within 10 miles make the
+   whole stretch between them a Warning. Checked on Sierra passes (Dec 29): Sonora Pass west side miles 26 to 42 and
+   CA-4 near Ebbetts Pass are caught; I-80 Donner, US-50 Echo, CA-88 Carson, CA-89 Luther and CA-120 Tioga are not. */
+const TWIST = {grade:7, tight:[50, 60], hair:[120, 150], need:3, win:10};
+function markTwisty(bins, route){
+  const {d, P} = route, n = d.length, hd = [];
+  for (let i = 0; i < n-1; i++) hd.push(bearing(P[i], P[i+1]));
+  const turn = (i, L) => { let s = 0; for (let j = i; j < n-2 && d[j+1]-d[i] < L; j++) s += ((hd[j+1]-hd[j]+540) % 360) - 180; return Math.abs(s); };
+  const hit = [];
+  bins.forEach((bn, k) => {
+    if (bn.noZ || Math.abs(bn.grade) < TWIST.grade) return;
+    let tight = 0, hair = 0, lt = -1e9, lh = -1e9;
+    for (let i = bn.a; i < bn.b && i < n-2; i++) {
+      if (d[i]-lt > 80 && turn(i, TWIST.tight[1]) >= TWIST.tight[0]) { tight++; lt = d[i]; }
+      if (d[i]-lh > 200 && turn(i, TWIST.hair[1]) >= TWIST.hair[0]) { hair++; lh = d[i]; }
+    }
+    if (tight >= 2 || hair >= 1) hit.push(k);
+  });
+  for (let x = 0; x + TWIST.need - 1 < hit.length; x++) {
+    const y = x + TWIST.need - 1;
+    if (bins[hit[y]].mile - bins[hit[x]].mile > TWIST.win) continue;
+    for (let k = hit[x]; k <= hit[y]; k++) if (!bins[k].never) { bins[k].never = "Steep, twisty mountain road"; bins[k].gl = 3; bins[k].twisty = true; }
+  }
 }
 /* Roads a trailer must never use (Dave's never-roads). box = [latMin, latMax, lonMin, lonMax]. */
 const NEVER_TRAILER = [{name:"CA-108 Sonora Pass", box:[38.22, 38.40, -119.85, -119.55], road:/108|Sonora/i}];
@@ -131,7 +159,7 @@ function conditions(m, bin, t){
     else if (veh.chains) { wl = 3; why.push("Chain control likely (2WD or low clearance: chains required)"); }
     else { wl = Math.max(wl, 2); why.push("Chain control likely (4WD/AWD OK, slower)"); }
     slow = Math.min(slow, .7);
-  } else if (snowHr > 0.02) { wl = Math.max(wl, 1); why.push("Light snow"); slow = Math.min(slow, .85); }
+  } else if (snowHr > 0.02) { wl = Math.max(wl, veh.trailer || veh.chains ? 2 : 1); why.push("Light snow"); slow = Math.min(slow, .85); }   // Caution towing or 2WD (Dave, Dec 29)
   if (!chains && !snowHr && cold && rainHr > 0.01) { wl = Math.max(wl, 2); why.push(`Wet road at ${tF.toFixed(0)}°F, ice possible`); }
   const rainLv = !cold && rainHr >= .15 ? 2 : 0;   // heavy rain = Caution (Dave, Dec 29); on its own it doesn't make a steep grade a Warning
   if (rainLv) why.push("Heavy rain");
@@ -162,14 +190,18 @@ function conditions(m, bin, t){
     if (av.level >= 4 || av.warning) { wl = 3; why.push(`Avalanche danger ${av.warning ? "warning" : av.danger} (${av.name})`); }
     else if (av.level === 3) { wl = Math.max(wl, 1); why.push(`Avalanche danger considerable (${av.name})`); }
   }
-  const lvw = windLevel(veh, gust);
+  let lvw = windLevel(veh, gust);
   let cross = 0, headw = 0;
   if (dir != null) { const ang = (dir - bin.head) * Math.PI/180; cross = Math.abs(Math.sin(ang)); headw = Math.cos(ang); }
+  if (veh.trailer && gust >= WIND_CROSS && cross > .7) lvw = 3;   // towing: crosswind gusts 40 mph and up = Warning (Dave, Dec 29)
   if (lvw) why.push(`Gusts ${gust.toFixed(0)} mph${cross > .7 ? " crosswind" : headw > .5 ? " headwind" : ""}`);
   wd = Math.max(wd, lvw);
   if (wd >= 3) slow = Math.min(slow, .85);
   const night = sunAlt(bin.P[0], bin.P[1], t) < -0.83;
   const wlGrade = wl; wl = Math.max(wl, rainLv);
+  // snow on an 8% grade without a trailer = Caution (Dave, Dec 29), even with "Check grades" off
+  const snowy = heavy || chains || snowHr > 0.02 || ice > 0;
+  if (!veh.trailer && snowy && Math.abs(bin.grade) >= 8 && wl < 2) { wl = 2; why.push(`Snow on a ${Math.abs(bin.grade).toFixed(0)}% grade`); }
   let cl = Math.max(wl, wd);
   if (wlGrade >= 2 && bin.gl >= 2 && !bin.never) { cl = 3; why.push(slick ? `Snow or ice on a ${Math.abs(bin.grade).toFixed(0)}% grade` : `Poor conditions on a ${Math.abs(bin.grade).toFixed(0)}% grade`); }
   if (bin.never) why.push(`${bin.never}: never with a trailer`);
