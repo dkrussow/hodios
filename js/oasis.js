@@ -96,9 +96,9 @@ function niceMin(site){
 
 /* Opening hours from the Supercharger list ("8 AM–10 PM", "7:00am - 10:00pm", "10:00 - 19:00", "24/7").
    Returns [open, close] in minutes after midnight (close may be past midnight, e.g. 1 AM = 1500), or null when always open or unreadable. */
-const HOURS_CACHE = new Map();
-function parseHours(h){
-  if (!h) return null; if (HOURS_CACHE.has(h)) return HOURS_CACHE.get(h);
+const OASIS_HOURS = new Map();
+function oasisParseHours(h){
+  if (!h) return null; if (OASIS_HOURS.has(h)) return OASIS_HOURS.get(h);
   let out = null; const t = String(h).replace(/\u202f/g, " ").toLowerCase();
   if (!/24\s*\/\s*7|24 hours/.test(t)) {
     const re = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/g, got = [];
@@ -110,11 +110,11 @@ function parseHours(h){
       if (c - o < 1440) out = [o, c];
     }
   }
-  HOURS_CACHE.set(h, out); return out;
+  OASIS_HOURS.set(h, out); return out;
 }
 /* Open the whole time from arrival (ms) for this many minutes? Uses the phone's clock, which is local time on the trip. */
-function openAt(h, ms, min){
-  const w = parseHours(h); if (!w) return true;
+function oasisOpenAt(h, ms, min){
+  const w = oasisParseHours(h); if (!w) return true;
   const d = new Date(ms), m = d.getHours()*60 + d.getMinutes();
   for (const base of [0, -1440]) { const a = m - base; if (a >= w[0] && a + min <= w[1]) return true; }   // also a window that opened yesterday evening
   return false;
@@ -144,7 +144,7 @@ function oasisPlan(route, energy, cands, opt = {}){
       const p = pts[i], deps = p.start ? [a] : [];
       if (!p.start) for (let d = Math.max(a + 5, 50); d <= 100; d += 5) deps.push(d);
       for (const dep of deps) {
-        if (!p.start && opt.clockAt && p.hours && !openAt(p.hours, opt.clockAt(p.mile) + t0*60000, chargeMin(a, dep, p.kw, U) + STOP_MIN)) continue;
+        if (!p.start && opt.clockAt && p.hours && !oasisOpenAt(p.hours, opt.clockAt(p.mile) + t0*60000, chargeMin(a, dep, p.kw, U) + STOP_MIN)) continue;
         const cm = p.start ? 0 : chargeMin(a, dep, p.kw, U) + STOP_MIN + 2*p.off/DETOUR_MPH*60 - niceMin(p);
         for (let j = i + 1; j <= nextPick[i]; j++) {
           const q = pts[j], used = q.e - p.e + p.det + q.det, arr = dep - used/U*100, bad = dep - used*BAD_DAY/U*100;
@@ -187,7 +187,7 @@ async function oasisForRoute(m, route, sim, opt){
 const KW_CLASS = kw => kw >= 325 ? "fast" : kw >= 250 ? "std" : "slow";
 // charger colours: greens and teals only, so they never look like a road caution (yellow) or warning (orange, red)
 const O_DOT = {fast:"#34d399", std:"#2dd4bf", slow:"#6f8f8a"};
-if (typeof module !== "undefined") module.exports = {parseHours, openAt, whFlat, tempFactor, climbKwh, oasisEnergy, oasisAlong, oasisPlan, chargeMin, carKw, reserveAt, KW_CLASS};
+if (typeof module !== "undefined") module.exports = {oasisParseHours, oasisOpenAt, whFlat, tempFactor, climbKwh, oasisEnergy, oasisAlong, oasisPlan, chargeMin, carKw, reserveAt, KW_CLASS};
 
 /* ---------- trip page: settings, the stops card and map dots ---------- */
 const PLACE_ICON = {food:"🍴", coffee:"☕", store:"🛒", restroom:"🚻", hotel:"🏨", park:"🌳"};
@@ -494,7 +494,7 @@ function odCard(site){
     <div class="o-chips">${chipsHTML(real, 5)}</div>
     <div class="o-btns"><a class="btn go" target="_blank" rel="noopener" href="${goToLink({lat:site.lat, lon:site.lon})}">Go to</a><button class="btn ghost" type="button" id="o-cnote">Add note</button>
       <button class="btn ghost" type="button" id="o-call">All places</button>${st ? `<button class="btn ghost o-skipc" type="button" id="o-cskip">Skip stop</button>` : site.status === "CLOSED_TEMP" ? "" : `<button class="btn o-use" type="button" id="o-cuse">Use this stop</button>`}${oPicks().has(site.id) ? `<button class="btn ghost" type="button" id="o-cunpick">Let Oasis choose</button>` : ""}</div>
-    ${!st && real.hours && !openAt(real.hours, odClockAt(site.mile), 20) ? `<p class="note"><b class="bad">Likely closed when you get there</b> (${oesc(real.hours)})</p>` : ""}
+    ${!st && real.hours && !oasisOpenAt(real.hours, odClockAt(site.mile), 20) ? `<p class="note"><b class="bad">Likely closed when you get there</b> (${oesc(real.hours)})</p>` : ""}
     <p class="o-hint">Hold the card for everything within ½ mile</p>`;
   $id("o-cskip")?.addEventListener("click", () => { OD.skip.add(site.id); odClose(); renderOasisDriver(OD.k, OD.live, OD.here, true); });
   $id("o-cuse")?.addEventListener("click", () => odUse(site));
