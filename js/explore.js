@@ -90,7 +90,7 @@ function setCursor(mile, from){
   // the readout strip above the profile: a header line, then short label/value pairs, so it never covers the chart
   const tip = $("#ptip"), g = S.route.g5[i] || 0;
   const lv = Math.max(r.cl, b.gl), why = tidy(r.why || []).filter(x => !/^NWS/.test(x));
-  const head = `<span class="lv l${r.nodata ? -1 : lv}">${r.nodata ? "No data" : LEVEL[lv]}</span><b>Mile ${mile.toFixed(1)}</b><span>${Math.round(S.route.zf[i]).toLocaleString()} ft</span><span>reached ${fmtT(r.t, false)} ${new Date(r.t).toLocaleDateString("en-US", {weekday:"short"})}</span>` + (why.length ? `<span class="why">${why.join("; ")}</span>` : "");
+  const head = `<span class="lv l${r.nodata ? -1 : lv}">${r.nodata ? "No data" : LEVEL[lv]}</span><b>Mile ${mile.toFixed(1)}</b><span>${Math.round(S.route.zf[i]).toLocaleString()} ft</span><span>reached ${fmtT(r.t, false)} ${new Date(r.t).toLocaleDateString("en-US", {weekday:"short"})}</span>` + (why.length ? `<span class="why">${why.map(w => typeof whySpan === "function" ? whySpan(w, S.m.veh, lv) : w).join("; ")}</span>` : "");
   const pairs = [["Grade", pctTxt(g)]];
   const w = wxTxt(r); if (w.length) pairs.push(["Weather", w.join(", ")]);
   const wt = windTxt(r); if (wt) pairs.push(["Wind", wt.replace(/^Wind /, "")]);
@@ -149,7 +149,7 @@ function openDetail(mk){
       <li>${windTxt(g) || "Light wind"} at mile ${m.bins[sim.bins.indexOf(g)].mile.toFixed(0)}</li>
       <li>Coldest ${cold.tF != null ? Math.round(cold.tF) + "°F" : "n/a"}${sn.snowHr > .02 ? `; snow up to ${sn.snowHr.toFixed(1)} in/hr` : "; no snow falling"}${s24.snow24 >= 1 ? `; up to ${s24.snow24.toFixed(0)} in in the previous 24 hr` : ""}</li>
       ${uniq(ok.flatMap(r => r.alerts || [])).map(a => `<li>NWS ${a}</li>`).join("")}
-      <li>${tidy(ok.flatMap(r => r.why)).filter(x => !/^NWS/.test(x)).join("; ") || "No weather concerns"}</li></ul></section>`);
+      <li>${tidy(ok.flatMap(r => r.why)).filter(x => !/^NWS/.test(x)).map(w => typeof whySpan === "function" ? whySpan(w, m.veh, mk.lv) : w).join("; ") || "No weather concerns"}</li></ul></section>`);
   } else h.push(`<section><h3>Weather</h3><p>Beyond the 7-day forecast.</p></section>`);
   if (bs[0].sv) {
     const gs = uniq(bs.map(b => b.sv.gap)).filter(g => g.len > m.sup.lim[0]), ev = m.veh.ev;

@@ -150,6 +150,8 @@
     <article class="panel verdict" id="verdict">
       <div class="toolbar"><h2 id="v-title"></h2><span class="lv" id="v-pill"></span></div>
       <ul id="v-lines"></ul>
+      <div class="roadbar" id="v-road" role="status" hidden></div>
+      <p class="note rb-sites" id="v-sites" hidden></p>
       <ul id="v-sugg" class="note"></ul>
       <div class="actions">
         <button class="btn" type="button" id="share">Share plan</button>
@@ -263,6 +265,7 @@
   <div class="top"><span>Hodios · driver</span><span id="d-clock"></span></div>
   <section id="d-oasis" class="d-oasis" hidden aria-label="Next charging stop"></section>
   <div class="d-refresh"><button class="btn" type="button" id="d-ref">Refresh forecast</button><span id="d-age"></span></div>
+  <div class="roadbar d-road" id="d-road" role="status" hidden></div>
   <div class="now" id="d-now"></div>
   <div><canvas id="d-prof"></canvas></div>
   <div class="ahead" id="d-ahead"></div>
@@ -270,6 +273,7 @@
   <button class="btn loo-btn" type="button" id="d-loo" aria-expanded="false" aria-controls="d-loo-list">🚻 Next clean bathroom</button>
   <div class="stops d-loo" id="d-loo-list" hidden aria-label="Bathrooms ahead"></div>
   <div class="stops" id="d-stops" aria-label="Next stops"></div>
+  <p class="d-sites" id="d-sites" hidden></p>
   <label class="d-wake"><input type="checkbox" id="d-wake"> Keep screen on <span id="d-wake-note"></span></label>
   <div class="actions"><button class="btn ghost" type="button" id="d-checkin" style="width:100%">Send check-in text</button></div>
   <button class="btn" type="button" id="d-exit" style="width:100%">Exit driver mode</button>
@@ -303,6 +307,7 @@
 <script src="js/routes.js"></script>
 <script src="js/briefing.js"></script>
 <script src="js/viz.js"></script>
+<script src="js/roadbar.js"></script>
 <script src="js/oasis.js"></script>
 <script src="js/oasis-notes.js"></script>
 <script src="js/app.js"></script>
