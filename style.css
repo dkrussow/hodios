@@ -205,12 +205,12 @@ canvas#profile{touch-action:pan-y}
 .oasis .o-stops li{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .o-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .o-kw{font-size:.85rem;border-radius:999px;padding:1px 8px;background:var(--line)}
-.o-kw.fast{background:#34d399;color:#052e1c}.o-kw.std{background:#2dd4bf;color:#04302b}.o-kw.slow{background:#6f8f8a;color:#0b1513}
+.o-kw.fast{background:#22c55e;color:#052e1c}.o-kw.std{background:#38bdf8;color:#04202e}.o-kw.slow{background:#a78bfa;color:#1c1236}.o-kw.urban{background:#cbd5e1;color:#111827}
 .o-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .o-chip{background:var(--line);border-radius:999px;padding:2px 9px;font-size:.85rem}.o-chip small{opacity:.7}
 .o-legend{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .o-dot{display:inline-block;width:11px;height:11px;border-radius:50%;border:1.5px solid #0f1412;margin-left:6px}
-.o-dot.plan{background:#0d9488;width:15px;height:15px;border-color:#fff}.o-dot.fast{background:#34d399}.o-dot.std{background:#2dd4bf}.o-dot.slow{background:#6f8f8a}
+.o-dot.plan{background:#0d9488;width:15px;height:15px;border-color:#fff}.o-dot.fast{background:#22c55e}.o-dot.std{background:#38bdf8}.o-dot.slow{background:#a78bfa}.o-dot.urban{background:#cbd5e1}
 .o-pin span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#0d9488;border:2.5px solid #fff;color:#fff;font:800 13px system-ui;box-shadow:0 1px 4px #0008}
 .leaflet-tooltip.o-label{background:#0f1412e6;color:#fff;border:0;font-weight:700;box-shadow:none}
 .leaflet-tooltip.o-label::before{display:none}
@@ -235,7 +235,7 @@ canvas#profile{touch-action:pan-y}
 .o-mini{all:unset;cursor:pointer;display:block;background:#14201b;border-radius:14px;overflow:hidden}
 .o-svg{width:100%;height:auto;display:block}
 .o-svg .rt{fill:none;stroke:#8aa1b4;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
-.o-svg circle.fast{fill:#34d399}.o-svg circle.std{fill:#2dd4bf}.o-svg circle.slow{fill:#6f8f8a}
+.o-svg circle.fast{fill:#22c55e}.o-svg circle.std{fill:#38bdf8}.o-svg circle.slow{fill:#a78bfa}.o-svg circle.urban{fill:#cbd5e1}
 .o-svg circle.pin{fill:#0d9488;stroke:#fff;stroke-width:2}.o-svg .pn{fill:#fff;font:800 11px system-ui;text-anchor:middle}
 .o-svg .pl{fill:#fff;font:700 12px system-ui;paint-order:stroke;stroke:#0f1412;stroke-width:3}
 .o-rest{width:100%;border-collapse:collapse;font-size:1.05rem}.o-rest td{padding:8px 4px;border-bottom:1px solid #2c3732}.o-rest td:last-child{text-align:right;color:#5cb860}

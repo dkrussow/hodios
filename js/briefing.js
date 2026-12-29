@@ -10,6 +10,11 @@ function tidy(why){
   const lag = why.filter(w => /in of snow in the last 24/.test(w));
   why = why.filter(w => !/in of snow in the last 24/.test(w));
   if (lag.length) why.unshift(`${Math.max(...lag.map(w => +w.match(/\d+/)[0]))} in of snow in the last 24 hr; road may still be covered`);
+  // support lines repeat for every mile with a different number ("nearest hospital about 31 mi", "32 mi"…): keep one, the worst
+  const SUPX = /(nearest hospital about |^(?:Support: )?)(\d+)( mi (?:away|between (?:fast chargers|gas stations)))/;
+  const sup = new Map(); why = why.filter(w => { const x = w.match(SUPX); if (!x || !/hospital|between/.test(w)) return true;
+    const k = w.replace(SUPX, "$1#$3"), o = sup.get(k); if (!o || +x[2] > o.n) sup.set(k, {n:+x[2], w}); return false; });
+  for (const [, o] of sup) why.push(o.w);
   const g = why.filter(w => /^Gusts /.test(w)), rest = uniq(why.filter(w => !/^Gusts /.test(w)));
   if (!g.length) return rest;
   const mx = Math.max(...g.map(w => +w.match(/\d+/)[0])), cross = g.some(w => /crosswind/.test(w)), head = g.some(w => /headwind/.test(w));

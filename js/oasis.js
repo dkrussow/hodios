@@ -4,7 +4,7 @@
    such that every arrival keeps the reserve, and a bad day (+20% energy) still arrives with 5%.
    Sites: data/chargers.json (tools/oasis_sites.py: supercharge.info + OpenStreetMap places within half a mile). */
 "use strict";
-const OASIS_DEF = {usable:75, wh70:250, start:90, reserve:10, scale:1, cruise:70};
+const OASIS_DEF = {usable:75, wh70:250, start:90, reserve:10, scale:1, cruise:70, prefer:"fast"};
 const OASIS = {
   set(){ return {...OASIS_DEF, ...store.get("oasis", {})}; },
   save(p){ store.set("oasis", {...store.get("oasis", {}), ...p}); },
@@ -73,8 +73,12 @@ function oasisAlong(route, sites){
 
 /* Charging power (kW) the car takes at a state of charge, capped by the site. */
 function carKw(soc, siteKw){
-  const c = soc < 15 ? 250 : soc < 30 ? 250 - (soc - 15)*4 : soc < 50 ? 190 - (soc - 30)*3 : soc < 70 ? 130 - (soc - 50)*2.5 : soc < 85 ? 80 - (soc - 70)*2.3 : 45 - (soc - 85)*2;
-  return Math.max(8, Math.min(c, siteKw || 150));
+  // 2024 Model 3 Long Range AWD: 250 kW peak, about 27-30 min for 10-80% on a V3 (EV Database: 27 min, 124 kW average); this curve gives 29.
+  // The car can't take more than 250 kW, so 325 and 500 kW (V4) sites charge it no faster than 250 kW (V3) ones.
+  // 150 kW and slower (V2, urban) stalls are shared in pairs, so expect about 85% of the posted power.
+  const c = soc < 15 ? 250 : soc < 30 ? 250 - (soc - 15)*5 : soc < 50 ? 175 - (soc - 30)*3.25 : soc < 70 ? 110 - (soc - 50)*2.4 : soc < 85 ? 62 - (soc - 70)*1.33 : 42 - (soc - 85)*1.2;
+  const site = (siteKw || 150) <= 150 ? (siteKw || 150)*0.85 : siteKw;
+  return Math.max(8, Math.min(c, site));
 }
 function chargeMin(from, to, siteKw, usable){
   let t = 0; for (let p = Math.floor(from); p < to; p++) t += usable/100 / carKw(p, siteKw) * 60;
@@ -86,7 +90,11 @@ function reserveAt(gap, floor){ return Math.max(floor, gap <= 40 ? 10 : gap <= 8
 /* The site as loaded (with family notes), for a copy made along a route. */
 function siteNow(site){ return OASIS.sites && OASIS.byId ? OASIS.byId.get(site.id) || site : site; }
 function niceMin(site){
-  site = siteNow(site); let b = 0; const k = new Set((site.places || []).map(p => p.k));
+  site = siteNow(site);
+  // default: the shortest trip wins; nicer stops only break near-ties (under half a minute)
+  if (OASIS.set().prefer !== "nice") { let t = 0; const k = new Set((site.places || []).map(p => p.k));
+    if (k.has("food")) t += .1; if (k.has("restroom") || k.has("coffee")) t += .1; if (site.rating) t += (site.rating - 3)*.05; if (site.stalls >= 16) t += .05; return Math.max(0, t); }
+  let b = 0; const k = new Set((site.places || []).map(p => p.k));
   if (k.has("food")) b += 3; if (k.has("coffee") || k.has("restroom") || k.has("hotel")) b += 2; if (k.has("store")) b += 1;
   if (site.kw >= 325) b += 3;                       // Dave: fastest chargers first
   if (site.stalls >= 40) b += 2; else if (site.stalls >= 16) b += 1;   // big sites: less waiting, usually better amenities
@@ -184,9 +192,10 @@ async function oasisForRoute(m, route, sim, opt){
   plan.kwh = energy.reduce((x, e) => x + e.kwh, 0); plan.whmi = plan.kwh*1000/route.miles;
   return plan;
 }
-const KW_CLASS = kw => kw >= 325 ? "fast" : kw >= 250 ? "std" : "slow";
+const KW_CLASS = kw => kw >= 325 ? "fast" : kw >= 250 ? "std" : kw >= 100 ? "slow" : "urban";
 // charger colours: greens and teals only, so they never look like a road caution (yellow) or warning (orange, red)
-const O_DOT = {fast:"#34d399", std:"#2dd4bf", slow:"#6f8f8a"};
+// four clearly different hues: green (325-500 kW), sky blue (250), violet (120-150, shared stalls), light grey (72 kW urban)
+const O_DOT = {fast:"#22c55e", std:"#38bdf8", slow:"#a78bfa", urban:"#cbd5e1"};
 if (typeof module !== "undefined") module.exports = {oasisParseHours, oasisOpenAt, whFlat, tempFactor, climbKwh, oasisEnergy, oasisAlong, oasisPlan, chargeMin, carKw, reserveAt, KW_CLASS};
 
 /* ---------- trip page: settings, the stops card and map dots ---------- */
@@ -214,6 +223,7 @@ function oasisOn(){ const v = document.getElementById("vehicle"), o = document.g
     const ok = !u || /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u);
     $o("o-notes-msg").textContent = ok ? (u ? "Family notes address saved." : "") : "That isn't the web app address. In Apps Script use Deploy → New deployment → Web app and copy the URL that ends in /exec.";
     if (ok) { store.set("oasisNotesUrl", u); OASIS.loading = null; OASIS.sites = null; again(); } });
+  $o("o-prefer").value = s.prefer; $o("o-prefer").addEventListener("change", () => { OASIS.save({prefer:$o("o-prefer").value}); again(); });
   $o("o-cruise").value = String(s.cruise); $o("o-cruise").addEventListener("change", () => { OASIS.save({cruise:+$o("o-cruise").value}); again(); });
   $o("o-wh").addEventListener("change", () => { const v = +$o("o-wh").value; if (v >= 150 && v <= 450) { OASIS.save({wh70:v}); again(); } });
 })();

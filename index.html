@@ -195,14 +195,16 @@
       <details id="o-fold"><summary class="o-fold"><h2>Oasis charging stops</h2><span class="note" id="o-sum"></span></summary>
       <p class="note" id="o-why" style="margin:4px 0 0"></p>
       <ol class="o-stops" id="o-stops"></ol>
-      <p class="note o-legend"><span class="o-dot plan"></span> planned stop <span class="o-dot closed"></span> closed <span class="o-dot fast"></span> 325 kW or more <span class="o-dot std"></span> 250 kW <span class="o-dot slow"></span> 150 kW or less</p>
+      <p class="note o-legend"><span class="o-dot plan"></span> planned stop <span class="o-dot closed"></span> closed <span class="o-dot fast"></span> 325–500 kW <span class="o-dot std"></span> 250 kW <span class="o-dot slow"></span> 120–150 kW <span class="o-dot urban"></span> 72 kW</p>
       <details class="note"><summary>Range settings</summary>
         <div class="opts"><label>Arrive with at least<select id="o-res"><option value="10" selected>10%</option><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="30">30%</option><option value="35">35%</option><option value="40">40%</option><option value="45">45%</option><option value="50">50%</option></select></label>
           <label>My Wh/mi at 70 mph, mild day<input type="number" id="o-wh" min="180" max="400" step="5" inputmode="numeric"></label>
+          <label>Stop choice<select id="o-prefer"><option value="fast">Fastest trip</option><option value="nice">Nicer stops (up to 10 min slower)</option></select></label>
           <label>Freeway speed I drive<select id="o-cruise"><option value="65">65 mph</option><option value="70">70 mph</option><option value="75">75 mph</option><option value="80">80 mph</option></select></label>
           <label style="flex:1 1 100%">Family notes address (Google Sheet web app, ends in /exec)<input type="url" id="o-notes-url" placeholder="https://script.google.com/macros/s/…/exec"></label></div>
         <p class="note" id="o-notes-msg" style="margin:4px 0 0"></p>
-        <p class="note" style="margin:4px 0 0">Start: 250 Wh/mi (2024 Model 3 Long Range AWD, 75 kWh usable). Oasis adds for speed, heat, cold, wind, rain and climbs, keeps more reserve where chargers are far apart, and checks every leg still works on a bad day (20% more energy).</p></details>
+        <p class="note" style="margin:4px 0 0">Start: 250 Wh/mi (2024 Model 3 Long Range AWD, 75 kWh usable). Oasis adds for speed, heat, cold, wind, rain and climbs, keeps more reserve where chargers are far apart, and checks every leg still works on a bad day (20% more energy).</p>
+        <p class="note" style="margin:4px 0 0">Charging 10→60% takes about 15 min at 250 kW and faster sites, 19 min at 150 kW (stalls shared in pairs) and 37 min at 72 kW. The car takes at most 250 kW, so 325 and 500 kW sites are no faster for it than 250 kW ones. Fastest trip counts charging, the detour off the freeway and a 10-minute stop, and picks the plan with the least total time.</p></details>
       </details>
     </article>
     <div id="map" aria-label="Route map"></div>
