@@ -1,6 +1,6 @@
 /* Hodios service worker: lets the page install as an app. Always tries the network first so updates show
    right away; falls back to the last copy of the page's own files when offline. Forecasts are never cached. */
-const CACHE = "hodios-shell-v8";
+const CACHE = "hodios-shell-v9";
 self.addEventListener("install", e => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", e => {
