@@ -361,3 +361,5 @@ canvas#profile{touch-action:pan-y}
 /* search match: a red map pin (a shape, so it never reads as a 1-star dot) with its point on the charger */
 .o-mark span{position:absolute;left:10px;top:-6px;width:24px;height:24px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#ef1f1f;border:3px solid #fff;box-shadow:0 0 0 2px #0f1412,0 2px 6px #000a}
 .o-mark span::after{content:"";position:absolute;left:6px;top:6px;width:6px;height:6px;border-radius:50%;background:#fff}
+.o-rh{margin:14px 0 4px;font-size:1rem}.o-rh small{font-weight:400;opacity:.7}
+.o-pdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ef1f1f;border:2px solid #fff;margin-left:4px}

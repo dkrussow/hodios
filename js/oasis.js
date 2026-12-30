@@ -531,8 +531,15 @@ function odDraw(openId){
     const marks = OD.marks ? plan.cands.filter(c => OD.marks.has(c.id)) : [];
     for (const c of marks) OD.layer.push(L.marker([c.lat, c.lon], {zIndexOffset:2000, icon:L.divIcon({className:"o-mark", html:"<span></span>", iconSize:[44, 44], iconAnchor:[22, 22]})})
       .on("click", () => odCard(c)).addTo(OD.map));
-    if (marks.length && !site) { const me0 = OD.here || S.m.bins[OD.k].P; OD.map.fitBounds(L.latLngBounds([me0, ...marks.slice(0, 8).map(c => [c.lat, c.lon])]), {paddingTopLeft:[40, 90], paddingBottomRight:[40, 40], maxZoom:12}); }
-    odMapBar(marks.length);
+    // places along the road: smaller red dots (no charger there)
+    const pm = OD.marks ? OD.poiMarks || [] : [];
+    for (const p of pm) {
+      OD.layer.push(L.circleMarker([p.lat, p.lon], {radius:7, color:"#fff", weight:2.5, fillColor:"#ef1f1f", fillOpacity:1, interactive:false}).addTo(OD.map));
+      OD.layer.push(L.circleMarker([p.lat, p.lon], {radius:18, stroke:false, fillOpacity:0, fillColor:"#000"}).on("click", e => { L.DomEvent.stop(e); odPoiCard(p); }).addTo(OD.map));
+    }
+    const all = [...marks.map(c => [c.lat, c.lon]), ...pm.map(p => [p.lat, p.lon])];
+    if (all.length && !site) { const me0 = OD.here || S.m.bins[OD.k].P; OD.map.fitBounds(L.latLngBounds([me0, ...all.slice(0, 12)]), {paddingTopLeft:[40, 90], paddingBottomRight:[40, 40], maxZoom:12}); }
+    odMapBar(marks.length, pm.length);
     const me = OD.here || S.m.bins[OD.k].P; OD.layer.push(L.marker(me, {icon:L.divIcon({className:"o-me", html:"<span></span>", iconSize:[18, 18], iconAnchor:[9, 9]})}).addTo(OD.map));
     if (site) odCard(site); else $id("o-card").hidden = true;
 }
@@ -543,13 +550,13 @@ function oStarStyle(c, r){
   return {radius:k ? r : Math.round(r*.7), color:"#0f1412", weight:1.5, fillColor:STAR_COL[k], fillOpacity:k ? 1 : .55, opacity:k ? 1 : .55};
 }
 /* The strip over the map: colour by speed or by stars, and what the red dots are. */
-function odMapBar(nMarks){
+function odMapBar(nMarks, nPois = 0){
   const byStars = store.get("oasisColor", "kw") === "stars", h = OD.hits;
   $id("o-mapbar").innerHTML = `<div class="seg o-colorby" role="group" aria-label="Colour chargers by"><button type="button" data-c="kw" aria-pressed="${!byStars}">⚡ Speed</button><button type="button" data-c="stars" aria-pressed="${byStars}">★ Stars</button></div>
     ${byStars ? `<span class="o-starkey">${["none", "1", "2", "3", "4", "5"].map((t, i) => `<i style="background:${STAR_COL[i]}"></i>${t}`).join(" ")}</span>` : ""}
-    ${nMarks ? `<span class="o-markkey"><i></i> ${oesc(h && (h.name || h.label) || "match")} (${nMarks}) <button type="button" class="o-x" id="o-unmark" aria-label="Clear search dots">✕</button></span>` : ""}`;
+    ${nMarks || nPois ? `<span class="o-markkey">${nMarks ? `<i></i> at a charger (${nMarks})` : ""}${nPois ? ` <b class="o-pdot"></b> on the road (${nPois})` : ""} · ${oesc(h && (h.name || h.label) || "")} <button type="button" class="o-x" id="o-unmark" aria-label="Clear search dots">✕</button></span>` : ""}`;
   for (const b of $id("o-mapbar").querySelectorAll("[data-c]")) b.addEventListener("click", () => { store.set("oasisColor", b.dataset.c); odDraw(OD.sel && !$id("o-card").hidden ? OD.sel.id : null); });
-  $id("o-unmark")?.addEventListener("click", () => { OD.marks = null; odDraw(); });
+  $id("o-unmark")?.addEventListener("click", () => { OD.marks = null; OD.poiMarks = null; odDraw(); });
 }
 function odClose(){ $id("o-view").hidden = true; $id("o-sheet").hidden = true; $id("o-search").hidden = true; }
 window.addEventListener("popstate", () => { if (!$id("o-view").hidden || !$id("o-search").hidden || !$id("o-sheet").hidden) odClose(); });
@@ -611,6 +618,54 @@ function odList(){
   for (const c of document.querySelectorAll("#o-list .o-lcard[data-open]")) c.addEventListener("click", e => { if (e.target.closest("a")) return; odTab(0); const s = OD.plan.cands.find(x => x.id === c.dataset.open); if (s) odCard(s); });
 }
 
+/* Places anywhere along the route (not only near a Supercharger), for driver search. Looked up from OpenStreetMap
+   only when you search, for the next OP_AHEAD miles within half a mile of the road, in small boxes like the bathroom
+   button uses, then reused until you get near the end of that stretch. Nothing is fetched unless you search. */
+const OP_AHEAD = 100, OP_OFF = .5;
+let opQ = null;
+function routePois(mile){
+  const r = S.route, st = r.oPois;
+  if (st && mile >= st.from && (mile + 25 <= st.to || st.to >= r.miles - .5)) return Promise.resolve(st);
+  if (opQ) return opQ;
+  if (r.oPoisFail && Date.now() - r.oPoisFail < 2*60e3) return Promise.reject(new Error("busy"));
+  const from = Math.max(0, mile - 1), to = Math.min(r.miles, mile + OP_AHEAD), d = r.d, P = r.P;
+  let a = 0; while (a < d.length - 1 && d[a]/M_PER_MI < from) a++;
+  let b = a; while (b < d.length - 1 && d[b]/M_PER_MI < to) b++;
+  const per = Math.max(1, Math.round(10*M_PER_MI/r.step)), boxes = [];
+  for (let i = a; i < b; i += per) {
+    const seg = P.slice(i, Math.min(b, i + per) + 1), la = seg.map(p => p[0]), lo = seg.map(p => p[1]);
+    boxes.push(`${(Math.min(...la) - .009).toFixed(4)},${(Math.min(...lo) - .012).toFixed(4)},${(Math.max(...la) + .009).toFixed(4)},${(Math.max(...lo) + .012).toFixed(4)}`);
+  }
+  const q = "[out:json][timeout:60];(" + boxes.map(bb => `nwr["amenity"~"^(fast_food|restaurant|cafe|toilets)$"](${bb});nwr["shop"~"^(supermarket|department_store|wholesale)$"](${bb});nwr["highway"="rest_area"](${bb});nwr["tourism"~"^(hotel|motel)$"](${bb});`).join("") + ");out center tags;";
+  opQ = overpass(q).then(j => {
+    const out = [], seen = new Set();
+    for (const e of j.elements || []) {
+      const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon; if (lat == null) continue;
+      if (t.amenity === "toilets" && (t.access === "private" || t.access === "no" || t.access === "customers")) continue;
+      const n = (t.brand && !(t.name || "").toLowerCase().includes(t.brand.toLowerCase()) ? t.brand : t.name || t.brand || (t.amenity === "toilets" ? "Public restroom" : t.highway === "rest_area" ? "Rest area" : "")).replace(/\u2019/g, "'");
+      if (!n) continue;
+      let bi = a, bd = 1e18; for (let i = a; i <= b; i++) { const dd = hav([lat, lon], P[i]); if (dd < bd) { bd = dd; bi = i; } }
+      const off = bd/M_PER_MI; if (off > OP_OFF) continue;
+      const k = t.amenity === "toilets" || t.highway === "rest_area" ? "restroom" : t.amenity === "cafe" ? "coffee" : t.shop ? "store" : t.tourism ? "hotel" : "food";
+      const key = n + "@" + Math.round(d[bi]/M_PER_MI*4); if (seen.has(key)) continue; seen.add(key);
+      out.push({n, k, cuisine:(t.cuisine || "").toLowerCase(), veg:/yes|only/.test(t["diet:vegetarian"] || t["diet:vegan"] || ""), lat, lon, mile:d[bi]/M_PER_MI, off, town:t["addr:city"] || ""});
+    }
+    out.sort((x, y) => x.mile - y.mile); r.oPois = {from, to, list:out}; opQ = null; return r.oPois;
+  }).catch(e => { opQ = null; r.oPoisFail = Date.now(); throw e; });
+  return opQ;
+}
+/* Does a place along the road match the search? Same choices as for chargers. */
+function poiMatches(p, q){
+  const n = p.n.toLowerCase(), c = p.cuisine;
+  if (q === "restroom") return p.k === "restroom";
+  if (q === "hotel") return p.k === "hotel";
+  if (q === "taco") return p.k === "food" && (/mexican|tex-mex|taco|burrito/.test(c) || /taco|burrito|taqueria|chipotle|qdoba|rubio|baja fresh|el pollo loco/i.test(n));
+  if (q === "burger") return VEG_BURGER.test(p.n);
+  if (q === "veg") return p.k === "food" && (p.veg || /vegetarian|vegan|indian|mediterranean|falafel/.test(c) || /panera|noodles|mod pizza|blaze pizza/i.test(n));
+  if (/^(tesla|fast|loo4|safe4|rated4|note|park)$/.test(q)) return false;
+  const want = q.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, ""), have = n.replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
+  return have.includes(want);
+}
 /* Search: one big drop-down; matches are Superchargers with that place within ½ mile, ahead on your route
    (off-route ones within 40 mi only when nothing ahead matches). "See on map" marks them with red dots. */
 function odSearchOpen(){
@@ -636,13 +691,41 @@ async function odSearch(){
     <a class="btn go" target="_blank" rel="noopener" href="${goToLink({lat:h.s.lat, lon:h.s.lon})}">Go to</a></li>`).join("") : "<li class='note'>Nothing found ahead on your route or within 40 mi.</li>";
   for (const li of document.querySelectorAll("#o-results li[data-open]")) if (li.dataset.open) li.addEventListener("click", e => { if (e.target.closest("a")) return;
     $id("o-search").hidden = true; odView(li.dataset.open); });
+  // then anywhere along the road ahead (not only near a charger)
+  OD.poiHits = [];
+  if (typed || /^(fast|loo4|safe4|rated4|park)$/.test(q)) return;
+  const box = document.createElement("div"); box.id = "o-road"; box.innerHTML = `<h3 class="o-rh">Along the road ahead</h3><p class="note">Looking along the next ${OP_AHEAD} mi…</p>`;
+  $id("o-results").after(box); document.querySelectorAll("#o-road").forEach(x => x !== box && x.remove());
+  const seq = OD.searchSeq = (OD.searchSeq || 0) + 1;
+  let st; try { st = await routePois(mile); } catch (e) { if (seq === OD.searchSeq) box.innerHTML = `<h3 class="o-rh">Along the road ahead</h3><p class="note">Couldn't look along the road (no signal or the map server is busy). Try again in a minute.</p>`; return; }
+  if (seq !== OD.searchSeq) return;
+  const ph = st.list.filter(p => p.mile >= mile - .3 && poiMatches(p, q)).slice(0, 25);
+  OD.poiHits = ph;
+  box.innerHTML = `<h3 class="o-rh">Along the road ahead <small>(${ph.length}${st.to < S.route.miles ? `, next ${Math.round(st.to - mile)} mi` : ""})</small></h3>` + (ph.length ? `<ol class="o-results">${ph.map((p, i) => `<li data-poi="${i}"><span><b>${oesc(p.n)}</b><small>${Math.max(0, p.mile - mile).toFixed(0)} mi ahead · ${p.off <= .1 ? "at the exit" : p.off <= .3 ? "¼ mi off" : "½ mi off"}${p.town ? " · " + oesc(p.town) : ""}</small></span>
+    <a class="btn go" target="_blank" rel="noopener" href="${goToLink({lat:p.lat, lon:p.lon})}">Go to</a></li>`).join("")}</ol>` : `<p class="note">None within ½ mi of the road in the next ${Math.round(st.to - mile)} mi.</p>`);
+  for (const li of box.querySelectorAll("li[data-poi]")) li.addEventListener("click", e => { if (e.target.closest("a")) return;
+    OD.marks = new Set(OD.hits ? OD.hits.ids : []); OD.poiMarks = OD.poiHits; $id("o-search").hidden = true; const p = OD.poiHits[+li.dataset.poi];
+    if ($id("o-view").hidden) odView(); else { odTab(0); odDraw(); } setTimeout(() => odPoiCard(p), 500); });
+  $id("o-search-map").hidden = !(OD.hits && OD.hits.ids.length) && !ph.length;
+}
+/* Card for a place along the road: what it is, where, and Go to. The nearest charging stop is named so you can plan around it. */
+function odPoiCard(p){
+  const c = $id("o-card"), mile = S.m.bins[OD.k].from, near = OD.plan.cands.filter(x => x.status !== "CLOSED_TEMP").reduce((b, x) => !b || Math.abs(x.mile - p.mile) < Math.abs(b.mile - p.mile) ? x : b, null);
+  c.hidden = false; OD.sel = null;
+  c.innerHTML = `<div class="o-head"><b>${PLACE_ICON[p.k] || "📍"} ${oesc(p.n)}</b></div>
+    <div class="note">${Math.max(0, p.mile - mile).toFixed(0)} mi ahead (mile ${p.mile.toFixed(0)}) · ${p.off <= .1 ? "at the exit" : p.off.toFixed(1) + " mi off the road"}${p.town ? " · " + oesc(p.town) : ""}</div>
+    ${near ? `<p class="note">Nearest Supercharger: <b>${oesc(near.name)}</b>, ${Math.abs(near.mile - p.mile) < 1 ? "right there" : Math.abs(near.mile - p.mile).toFixed(0) + " mi " + (near.mile >= p.mile ? "farther on" : "before it")}.</p>` : ""}
+    <div class="o-btns"><a class="btn go" target="_blank" rel="noopener" href="${goToLink({lat:p.lat, lon:p.lon})}">Go to</a>${near ? `<button class="btn ghost" type="button" id="o-pnear">Charger card</button>` : ""}</div>`;
+  $id("o-pnear")?.addEventListener("click", () => odCard(near));
+  c.onpointerdown = null;
+  OD.map && OD.map.panTo([p.lat, p.lon]);
 }
 (function wireOasisDriver(){
   if (!$id("o-view")) return;
   $id("o-vclose").addEventListener("click", odClose);
   $id("o-search-btn").addEventListener("click", odSearchOpen);
   $id("o-search-close").addEventListener("click", () => $id("o-search").hidden = true);
-  $id("o-search-map").addEventListener("click", () => { if (!OD.hits) return; OD.marks = new Set(OD.hits.ids); $id("o-search").hidden = true;
+  $id("o-search-map").addEventListener("click", () => { if (!OD.hits) return; OD.marks = new Set(OD.hits.ids); OD.poiMarks = OD.poiHits || []; $id("o-search").hidden = true;
     if ($id("o-view").hidden) odView(); else { odTab(0); odDraw(); } });
   $id("o-q").addEventListener("change", odSearch); $id("o-name").addEventListener("input", odSearch);
   for (const b of document.querySelectorAll("#o-tabs button")) b.addEventListener("click", () => odTab(+b.dataset.t));
