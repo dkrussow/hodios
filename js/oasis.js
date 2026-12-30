@@ -352,13 +352,13 @@ function siteMatches(site, q, name){
   if (q === "taco") return P.some(isTaco);
   if (q === "burger") return P.some(p => VEG_BURGER.test(p.n));
   if (q === "veg") return P.some(p => p.f === "v" || /panera|noodles|mod pizza|blaze pizza/i.test(p.n));
-  return P.some(p => p.n.toLowerCase() === q.toLowerCase());
+  return P.some(p => p.n.toLowerCase() === q.toLowerCase()) || (site.host || "").toLowerCase().includes(q.toLowerCase());   // chargers in the brand's own lot
 }
 function placeFor(site, q){
   site = siteNow(site); const P = site.places || [];
   const f = P.find(p => q === "restroom" ? p.k === "restroom" : q === "hotel" || q === "park" ? p.k === q : q === "taco" ? isTaco(p) : q === "burger" ? VEG_BURGER.test(p.n)
     : q === "veg" ? p.f === "v" || /panera|noodles|mod pizza|blaze pizza/i.test(p.n) : p.n.toLowerCase() === q.toLowerCase());
-  return f ? `${f.n} ${f.mi.toFixed(1)} mi` : q === "restroom" && /lounge/i.test(site.host || "") ? "Tesla lounge" : "";
+  return f ? `${f.n} ${f.mi.toFixed(1)} mi` : q === "restroom" && /lounge/i.test(site.host || "") ? "Tesla lounge" : site.host && site.host.toLowerCase().includes(q.toLowerCase()) ? `${site.host}, at the chargers` : "";
 }
 
 /* Battery % at a mile on a plan (start, minus energy, plus each charge; a stop behind you counts as charged). */
@@ -520,14 +520,36 @@ function odDraw(openId){
     OD.layer = [];
     OD.layer.push(L.polyline(S.route.P.filter((_, i) => i % 6 === 0), {color:"#8aa1b4", weight:5, interactive:false}).addTo(OD.map));
     const planned = new Map(plan.stops.map((st, i) => [st.site.id, i + 1]));
+    const byStars = store.get("oasisColor", "kw") === "stars";
     for (const c of plan.cands) if (!planned.has(c.id)) {
-      OD.layer.push(L.circleMarker([c.lat, c.lon], {...oDotStyle(c, 8), interactive:false}).addTo(OD.map));
+      OD.layer.push(L.circleMarker([c.lat, c.lon], {...(byStars ? oStarStyle(c, 8) : oDotStyle(c, 8)), interactive:false}).addTo(OD.map));
       OD.layer.push(L.circleMarker([c.lat, c.lon], {radius:20, stroke:false, fillOpacity:0, fillColor:"#000"}).on("click", e => { L.DomEvent.stop(e); odCard(c); }).addTo(OD.map));
     }
     plan.stops.forEach((st, i) => OD.layer.push(L.marker([st.site.lat, st.site.lon], {icon:L.divIcon({className:"o-pin", html:`<span>${i + 1}</span>`, iconSize:[30, 30], iconAnchor:[15, 15]})})
         .bindTooltip(oesc(st.site.name.replace(/, [A-Z]{2}\b/, "")), {permanent:i < 2, direction:"right", offset:[14, 0], className:"o-label"}).on("click", () => odCard(st.site)).addTo(OD.map)));
+    // search matches: a red dot with a white ring, on top of the charger
+    const marks = OD.marks ? plan.cands.filter(c => OD.marks.has(c.id)) : [];
+    for (const c of marks) OD.layer.push(L.marker([c.lat, c.lon], {zIndexOffset:2000, icon:L.divIcon({className:"o-mark", html:"<span></span>", iconSize:[44, 44], iconAnchor:[22, 22]})})
+      .on("click", () => odCard(c)).addTo(OD.map));
+    if (marks.length && !site) { const me0 = OD.here || S.m.bins[OD.k].P; OD.map.fitBounds(L.latLngBounds([me0, ...marks.slice(0, 8).map(c => [c.lat, c.lon])]), {paddingTopLeft:[40, 90], paddingBottomRight:[40, 40], maxZoom:12}); }
+    odMapBar(marks.length);
     const me = OD.here || S.m.bins[OD.k].P; OD.layer.push(L.marker(me, {icon:L.divIcon({className:"o-me", html:"<span></span>", iconSize:[18, 18], iconAnchor:[9, 9]})}).addTo(OD.map));
     if (site) odCard(site); else $id("o-card").hidden = true;
+}
+/* Family stars colours: grey = not rated yet, then red (1) to green (5). */
+const STAR_COL = ["#6b7280", "#dc2626", "#f97316", "#eab308", "#84cc16", "#16a34a"];
+function oStarStyle(c, r){
+  const v = siteNow(c).rating, k = v ? Math.max(1, Math.min(5, Math.round(v))) : 0;
+  return {radius:k ? r : Math.round(r*.7), color:"#0f1412", weight:1.5, fillColor:STAR_COL[k], fillOpacity:k ? 1 : .55, opacity:k ? 1 : .55};
+}
+/* The strip over the map: colour by speed or by stars, and what the red dots are. */
+function odMapBar(nMarks){
+  const byStars = store.get("oasisColor", "kw") === "stars", h = OD.hits;
+  $id("o-mapbar").innerHTML = `<div class="seg o-colorby" role="group" aria-label="Colour chargers by"><button type="button" data-c="kw" aria-pressed="${!byStars}">⚡ Speed</button><button type="button" data-c="stars" aria-pressed="${byStars}">★ Stars</button></div>
+    ${byStars ? `<span class="o-starkey">${["none", "1", "2", "3", "4", "5"].map((t, i) => `<i style="background:${STAR_COL[i]}"></i>${t}`).join(" ")}</span>` : ""}
+    ${nMarks ? `<span class="o-markkey"><i></i> ${oesc(h && (h.name || h.label) || "match")} (${nMarks}) <button type="button" class="o-x" id="o-unmark" aria-label="Clear search dots">✕</button></span>` : ""}`;
+  for (const b of $id("o-mapbar").querySelectorAll("[data-c]")) b.addEventListener("click", () => { store.set("oasisColor", b.dataset.c); odDraw(OD.sel && !$id("o-card").hidden ? OD.sel.id : null); });
+  $id("o-unmark")?.addEventListener("click", () => { OD.marks = null; odDraw(); });
 }
 function odClose(){ $id("o-view").hidden = true; $id("o-sheet").hidden = true; $id("o-search").hidden = true; }
 window.addEventListener("popstate", () => { if (!$id("o-view").hidden || !$id("o-search").hidden || !$id("o-sheet").hidden) odClose(); });
@@ -541,11 +563,12 @@ function odCard(site){
     ${typeof ratingHTML === "function" ? ratingHTML(site) : ""}
     <div class="o-chips">${chipsHTML(real, 5)}</div>
     <div class="o-btns"><a class="btn go" target="_blank" rel="noopener" href="${goToLink({lat:site.lat, lon:site.lon})}">Go to</a><button class="btn ghost" type="button" id="o-cnote">Add note</button>
-      <button class="btn ghost" type="button" id="o-call">All places</button>${st ? `<button class="btn ghost o-skipc" type="button" id="o-cskip">Skip stop</button>` : site.status === "CLOSED_TEMP" ? "" : `<button class="btn o-use" type="button" id="o-cuse">Use this stop</button>`}${oPicks().has(site.id) ? `<button class="btn ghost" type="button" id="o-cunpick">Let Oasis choose</button>` : ""}</div>
+      <button class="btn ghost" type="button" id="o-call">All places</button>${st ? `<button class="btn ghost o-skipc" type="button" id="o-cskip">Skip stop</button>` : site.status === "CLOSED_TEMP" ? "" : `${OD.plan.stops.length ? `<button class="btn ghost" type="button" id="o-cswap">Replace stop ${odNearStop(site).n}</button>` : ""}<button class="btn o-use" type="button" id="o-cuse">Use this stop</button>`}${oPicks().has(site.id) ? `<button class="btn ghost" type="button" id="o-cunpick">Let Oasis choose</button>` : ""}</div>
     ${!st && real.hours && !oasisOpenAt(real.hours, odClockAt(site.mile), 20) ? `<p class="note"><b class="bad">Likely closed when you get there</b> (${oesc(real.hours)})</p>` : ""}
     <p class="o-hint">Hold the card for everything within ½ mile</p>`;
   $id("o-cskip")?.addEventListener("click", () => { OD.skip.add(site.id); odClose(); renderOasisDriver(OD.k, OD.live, OD.here, true); });
   $id("o-cuse")?.addEventListener("click", () => odUse(site));
+  $id("o-cswap")?.addEventListener("click", () => { const ns = odNearStop(site); OD.skip.add(ns.st.site.id); oPicks().delete(ns.st.site.id); odUse(site); });
   $id("o-cunpick")?.addEventListener("click", () => { oPicks().delete(site.id); odReplan(site); });
   $id("o-call").addEventListener("click", () => odAll(real));
   $id("o-cnote").addEventListener("click", () => noteForm(real));
@@ -555,6 +578,8 @@ function odCard(site){
   c.onpointerup = stop; c.onpointerleave = stop; c.onpointercancel = stop; c.onpointermove = e => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 6) stop(); };
   OD.map && OD.map.panTo([site.lat, site.lon]);
 }
+/* The planned stop closest to a site along the route (what "Replace stop N" swaps out). */
+function odNearStop(site){ const st = OD.plan.stops.reduce((b, x) => Math.abs(x.mile - site.mile) < Math.abs(b.mile - site.mile) ? x : b); return {st, n:OD.plan.stops.indexOf(st) + 1}; }
 /* "Use this stop": make it a stop, then re-plan the stops after it, and reopen its card to show the new plan. */
 function odUse(site){ OD.skip.delete(site.id); oPicks().add(site.id); odReplan(site); }
 async function odReplan(site){
@@ -586,7 +611,8 @@ function odList(){
   for (const c of document.querySelectorAll("#o-list .o-lcard[data-open]")) c.addEventListener("click", e => { if (e.target.closest("a")) return; odTab(0); const s = OD.plan.cands.find(x => x.id === c.dataset.open); if (s) odCard(s); });
 }
 
-/* Search: one big drop-down; results ahead on the route first, then anything within 40 mi. */
+/* Search: one big drop-down; matches are Superchargers with that place within ½ mile, ahead on your route
+   (off-route ones within 40 mi only when nothing ahead matches). "See on map" marks them with red dots. */
 function odSearchOpen(){
   const q = $id("o-q"); if (!q.options.length) q.innerHTML = SEARCH.map(([v, t]) => `<option value="${oesc(v)}">${oesc(t || v)}</option>`).join("");
   $id("o-search").hidden = false; history.pushState({oasis:1}, ""); odSearch();
@@ -599,10 +625,15 @@ async function odSearch(){
   const along = new Map((OD.plan && OD.plan.cands || []).map(c => [c.id, c]));
   const hits = sites.filter(s => siteMatches(s, q, name)).map(s => { const c = along.get(s.id);
     return c && c.mile >= mile - .5 ? {s:c, ahead:c.mile - mile} : {s, away:hav(at, [s.lat, s.lon])/M_PER_MI}; })
-    .filter(h => h.ahead != null || h.away <= (typed ? 2000 : 40))
-    .sort((a, b) => (a.ahead ?? 1e4 + a.away) - (b.ahead ?? 1e4 + b.away)).slice(0, 12);
+    .filter(h => h.ahead != null || h.away <= (typed ? 2000 : 40));
+  // focused on your route: chargers ahead within 3 mi of it; off-route ones only when nothing ahead matches (or for a typed name)
+  const ahead = hits.filter(h => h.ahead != null);
+  const shown = (ahead.length && !typed ? ahead : hits).sort((a, b) => (a.ahead ?? 1e4 + a.away) - (b.ahead ?? 1e4 + b.away));
+  hits.length = 0; hits.push(...shown.slice(0, typed ? 12 : 25));
+  OD.hits = {q, label:(SEARCH.find(x => x[0] === q) || [q])[1] || q, name, ids:hits.filter(h => h.ahead != null).map(h => h.s.id)};
+  $id("o-search-map").hidden = !OD.hits.ids.length;
   $id("o-results").innerHTML = hits.length ? hits.map(h => `<li data-open="${h.ahead != null ? oesc(h.s.id) : ""}"><span><b>${oesc(h.s.name)}</b><small>${h.ahead != null ? `${h.ahead.toFixed(0)} mi ahead on route` : `${h.away.toFixed(0)} mi away (off route)`} · ${h.s.kw} kW · ${h.s.stalls || "?"} stalls${h.s.status === "CLOSED_TEMP" ? " · temporarily closed" : ""}${/^(tesla|fast|loo4|safe4|rated4|note)$/.test(q) ? (siteNow(h.s).notes ? ` · ★ ${(siteNow(h.s).rating || 0).toFixed(1)}, loo ${(siteNow(h.s).loo || 0).toFixed(1)}` : "") : " · " + oesc(placeFor(h.s, q))}</small></span>
-    <a class="btn go" target="_blank" rel="noopener" href="${goToLink({lat:h.s.lat, lon:h.s.lon})}">Go to</a></li>`).join("") : "<li class='note'>Nothing found ahead or within 40 mi.</li>";
+    <a class="btn go" target="_blank" rel="noopener" href="${goToLink({lat:h.s.lat, lon:h.s.lon})}">Go to</a></li>`).join("") : "<li class='note'>Nothing found ahead on your route or within 40 mi.</li>";
   for (const li of document.querySelectorAll("#o-results li[data-open]")) if (li.dataset.open) li.addEventListener("click", e => { if (e.target.closest("a")) return;
     $id("o-search").hidden = true; odView(li.dataset.open); });
 }
@@ -611,6 +642,8 @@ async function odSearch(){
   $id("o-vclose").addEventListener("click", odClose);
   $id("o-search-btn").addEventListener("click", odSearchOpen);
   $id("o-search-close").addEventListener("click", () => $id("o-search").hidden = true);
+  $id("o-search-map").addEventListener("click", () => { if (!OD.hits) return; OD.marks = new Set(OD.hits.ids); $id("o-search").hidden = true;
+    if ($id("o-view").hidden) odView(); else { odTab(0); odDraw(); } });
   $id("o-q").addEventListener("change", odSearch); $id("o-name").addEventListener("input", odSearch);
   for (const b of document.querySelectorAll("#o-tabs button")) b.addEventListener("click", () => odTab(+b.dataset.t));
   $id("o-panes").addEventListener("scroll", () => { const q = $id("o-panes"), i = Math.round(q.scrollLeft/q.clientWidth); for (const b of document.querySelectorAll("#o-tabs button")) b.setAttribute("aria-pressed", +b.dataset.t === i); });

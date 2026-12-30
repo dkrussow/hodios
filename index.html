@@ -287,13 +287,13 @@
   <div class="o-view" id="o-view" hidden>
     <div class="o-vtop"><b id="o-vtitle">Charge plan</b><div class="seg o-tabs" id="o-tabs" role="group" aria-label="Show"><button type="button" data-t="0" aria-pressed="true">Map</button><button type="button" data-t="1">Next stops</button></div><button class="btn ghost sm" type="button" id="o-search-btn">🔍 Search</button><button class="btn ghost sm" type="button" id="o-vclose">✕ Close</button></div>
     <div class="o-panes" id="o-panes">
-      <div class="o-pane"><div id="o-map"></div><div class="o-card" id="o-card" hidden></div></div>
+      <div class="o-pane"><div id="o-map"></div><div class="o-mapbar" id="o-mapbar"></div><div class="o-card" id="o-card" hidden></div></div>
       <div class="o-pane o-list" id="o-list"></div>
     </div>
   </div>
   <div class="o-sheet" id="o-sheet" hidden><div class="o-sheet-in" id="o-sheet-in"></div></div>
   <div class="o-sheet" id="o-search" hidden><div class="o-sheet-in">
-    <div class="o-vtop"><b>Search Oasis</b><button class="btn ghost sm" type="button" id="o-search-close">✕ Close</button></div>
+    <div class="o-vtop"><b>Search Oasis</b><button class="btn sm o-use" type="button" id="o-search-map" hidden>🗺 See on map</button><button class="btn ghost sm" type="button" id="o-search-close">✕ Close</button></div>
     <label class="o-big">Looking for<select id="o-q"></select></label>
     <label class="o-big" id="o-name-row" hidden>Tesla station name<input id="o-name" type="search" placeholder="e.g. Kettleman" autocomplete="off"></label>
     <ol class="o-results" id="o-results"></ol></div></div>
