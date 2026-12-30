@@ -82,7 +82,7 @@ function noteForm(site){
     if (!n.overall && !n.loo && !n.safety && !n.text && !n.flags) { $id("n-msg").textContent = "Add a rating, a tick or a few words first."; btn.disabled = false; return; }
     store.set("oasisWho", n.who); store.set("oasisQueue", [...store.get("oasisQueue", []), n]);
     notesApply(OASIS.sites, store.get("oasisNotes", []));
-    $id("n-msg").textContent = notesURL() ? "Saved. Sending to the family sheet…" : "Saved on this phone. Add the family sheet address in Oasis range settings to share it.";
+    $id("n-msg").textContent = notesURL() ? "Saved. Sending to the family sheet…" : "Saved on this phone. Add the family sheet address in the charging settings to share it.";
     await notesFlush();
     if (notesURL() && store.get("oasisQueue", []).some(x => x.qid === n.qid)) $id("n-msg").textContent = "Saved on this phone; it will go to the family sheet when there's signal."; setTimeout(() => { $id("o-sheet").hidden = true; if (OD.sel && !$id("o-view").hidden) odCard(OD.sel); }, 900);
   });
