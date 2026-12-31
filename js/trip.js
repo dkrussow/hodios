@@ -78,8 +78,8 @@ function renderNav(){
   $("#gmaps").href = gmapsLink(); $("#amaps").href = appleLink();
   const h = holdPoints(S.route);
   $("#navnote").textContent = h.length
-    ? `The link adds ${h.length} stop${h.length > 1 ? "s" : ""} on ${[...new Set(h.map(x => x.road).filter(Boolean))].slice(0, 4).join(", ") || "the route"} so the app keeps to this route. Check that its line matches the map here before you leave, and skip a stop in the app once you pass it.`
-    : "Check that your navigation app's line matches the map here before you leave.";
+    ? `Adds ${h.length} stop${h.length > 1 ? "s" : ""} to hold this route. Check the line matches this map; skip each stop as you pass it.`
+    : "Check your navigation app's line matches this map.";
 }
 
 /* ---------- trip plan for family ---------- */

@@ -123,12 +123,12 @@ function renderOpts(){
     const b = document.createElement("button"); b.type = "button"; b.className = "opt-card l" + lv; b.setAttribute("aria-pressed", k === S.sel);
     b.innerHTML = "<b></b><span class=a></span><span class=c></span>";
     b.querySelector("b").textContent = `Route ${k+1} · ${o.label}`;
-    b.querySelector(".a").textContent = `${o.route.miles.toFixed(0)} mi · ${fmtDur(sim.hours)}${typeof fuelTxt === "function" ? fuelTxt(o.route) : ""} · ${o.route.roads.slice(0, 4).join(", ")}`;
+    b.querySelector(".a").textContent = `${o.route.miles.toFixed(0)} mi · ${fmtDur(sim.hours)}${typeof fuelTxt === "function" ? fuelTxt(o.route) : ""} · ${o.route.roads.slice(0, 3).join(", ")}`;
     const top = routeSummit(o.route), cap = lowFt();
     if (!isNaN(top.ft)) b.querySelector(".a").textContent += ` · top ${fmtFt(top.ft)} ft${top.name ? " (" + top.name + ")" : ""}${cap && top.ft > cap ? `, above your ${fmtFt(cap)} ft limit` : ""}`;
     S.optSum[k] = {lv, why:lv >= 2 ? routeWhy(m, sim) : []};
-    b.querySelector(".c").textContent = (rm > 0.5 ? `${LEVEL[3]}: ${rm.toFixed(0)} mi of red at this departure` : `${LEVEL[Math.max(0, lv)]} at this departure`) +
-      (lv >= 2 ? ". Why: " + routeWhy(m, sim).join("; ") : "") + (o.route.svc ? "" : " (gas and help still loading)");
+    b.querySelector(".c").textContent = (rm > 0.5 ? `${LEVEL[3]}: ${rm.toFixed(0)} mi red` : LEVEL[Math.max(0, lv)]) +
+      (lv >= 2 ? ". " + routeWhy(m, sim).slice(0, 2).join("; ") : "");
     b.onclick = () => selectOption(k); return b; }));
   renderOtherRoutes();
 }
@@ -189,10 +189,8 @@ function renderAll(){
     d.querySelector(".t").textContent = b.when; d.querySelector(".w").textContent = `${b.where} · ${b.miles}`; d.querySelector(".x").textContent = b.text;
     return d; }));
   const bm = S.bars || "hours";
-  $("#barnote").innerHTML = "One bar per departure hour for the next 7 days. " + (bm === "risk"
-    ? "<b>Bar height = risk score</b>, split by cause: driving time, grade, weather and wind, and gas, chargers and help. Miles in Caution and Warning weigh most. Shorter is safer. "
-    : "<b>Bar height = driving time</b> (no stops; snow and wind slow you down, so stormy hours run longer). ") +
-    "<b>Color = the worst stretch</b> on that trip. Tap a bar to pick that departure.";
+  $("#barnote").innerHTML = "One bar per departure hour. " + (bm === "risk" ? "<b>Height = risk</b> (shorter is safer). " : "<b>Height = driving time.</b> ") +
+    "<b>Color = worst stretch.</b> Tap a bar to pick it.";
   const win = drawStrip($("#win"), S.runs, sim.t0, bm);
   $("#win").onclick = e => pick(win.runAt(e.offsetX).t0);
   $("#win").onmousemove = e => { const r = win.runAt(e.offsetX), tip = $("#wtip");
@@ -209,15 +207,15 @@ function renderAll(){
                                          : ["", "", "", "loading gas stations, chargers and hospitals…"])
     : S.layer === "wind" ? (wc ? ["gusts under 25 mph", "25–35 mph", "35 mph and up, or crosswind 40+", "60 mph and up, or crosswind over 50"]
                                : ["calm or light gusts", `${m.veh.ev ? 25 : 35} mph and up, wind advisories`, "60 mph and up, or crosswind over 50", ""])
-    : ["clear", "minor", "caution (chain control likely, heavy rain, winter storm warning)", "warning (chains required, road closed, heavy snow)"];
+    : ["clear", "minor", "caution", "warning"];
   $("#legend").innerHTML = lg.map((t, i) => t ? `<span><i style="background:${LV_COL[i]}"></i>${t}</span>` : "").join("") +
     (S.layer === "support" && m.cell ? `<span>Cell signal: minor at 30 mi or more without signal (${m.cell.carrier}).</span>` : "") +
     (S.layer === "support" && route.svc ? `<span>Map dots: <b>black</b> gas, <b style="color:#1f5fbf">blue</b> fast charger, <b style="color:#c0392b">red</b> hospital.</span>` : "") +
-    `<span><i style="background:${NODATA}"></i>beyond forecast</span><span><i class="night"></i>dark</span><span>Clock times below the miles: when you reach each point.</span>`;
+    `<span><i style="background:${NODATA}"></i>beyond forecast</span><span><i class="night"></i>dark</span><span>Times show when you get there.</span>`;
   const pl = x => x && (x.full || x.name) ? (x.full || x.name).split(",").slice(0, 3).join(",") : "";
   $("#route-sum").textContent = `${pl(route.from) && pl(route.to) ? `${pl(route.from)} to ${pl(route.to)} · ` : ""}${route.miles.toFixed(0)} mi · ${route.roads.slice(0, 5).join(" → ")}`;
-  $("#sources").textContent = `Forecast and warnings: National Weather Service, fetched ${fmtT(S.wx.fetchedAt)}. Reopen the page to refresh. ` +
-    `Road closures and chain controls: Caltrans (California only for now). Washington passes: WSDOT. Wildfire perimeters: NIFC. Smoke: Open-Meteo air-quality forecast (CAMS). Elevation: USGS 3DEP. Routing, map, gas stations, chargers and hospitals: © OpenStreetMap contributors via Valhalla and Overpass (small rural stations may be missing; call ahead). Travel times assume no stops.`;
+  $("#sources").textContent = "Sources: National Weather Service, Caltrans, WSDOT, TripCheck, UDOT, NIFC, Open-Meteo, USGS, © OpenStreetMap contributors. " +
+    "Small rural gas stations may be missing. Travel times assume no stops.";
   if (typeof renderNav === "function") renderNav();
   if (typeof renderOasis === "function") renderOasis();
   if (typeof renderFamily === "function" && !$("#fampanel").hidden) renderFamily();
@@ -328,8 +326,8 @@ function renderDriver(){
   // where we think you are: GPS on the route, GPS off the route, or no GPS (then the plan from the start, said plainly)
   const atm = Q.get("atmile"), lost = !here && !atm, away = here && off > OFF_ROUTE_MI;
   const head = worst >= 3 ? "Warning ahead" : worst === 2 ? "Caution ahead" : "Clear ahead";
-  const where = lost ? `Location ${gpsErr ? "off" : "not found yet"}: showing the plan from the start (mile 0). ${gpsErr ? "Turn on location for this site to see the road ahead of you." : ""}`
-    : away ? `You're about ${off.toFixed(0)} mi from this route. Showing the nearest point, mile ${m.bins[k].from.toFixed(0)}; plan again from here if you changed roads.`
+  const where = lost ? `${gpsErr ? "Location off. Turn it on to see what's ahead." : "Finding your location…"} Showing from the start.`
+    : away ? `About ${off.toFixed(0)} mi off this route. Plan again if you changed roads.`
     : `Next 2 hours from mile ${m.bins[k].from.toFixed(0)} · arrive ${fmtT(live.arrive, false)}`;
   $("#d-now").append(lost ? (worst >= 2 ? head + " (from the start)" : "Location unknown") : away ? "Off this route" : head,
     Object.assign(document.createElement("small"), {textContent:where}));
@@ -384,7 +382,7 @@ $("#drive").addEventListener("click", () => {
 function renderAge(){
   if (!S.wx) return; const min = Math.round((Date.now() - S.wx.fetchedAt)/60e3), stale = min >= 60;
   $(".d-refresh").classList.toggle("stale", stale);
-  $("#d-age").textContent = `Forecast from ${fmtT(S.wx.fetchedAt, false)}` + (stale ? ` (${min} min old). Please refresh.` : ". Refresh about every hour on the road.");
+  $("#d-age").textContent = stale ? `Forecast is ${min >= 120 ? Math.round(min/60) + " h" : min + " min"} old. Please refresh.` : "Refresh about every hour.";
 }
 setInterval(() => { if (!$("#driver").hidden) { renderAge(); renderDriver(); } }, 60e3);   // clock and times move on when parked or without GPS
 $("#d-ref").addEventListener("click", async () => {

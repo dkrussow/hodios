@@ -104,7 +104,7 @@ function hazardAt(m, bin, t){
     if (h.type === "fire") { const l = h.mi <= FIRE_MI[0] ? 3 : 1; lv = Math.max(lv, l);
       why.push(`${h.name} fire ${h.mi < .1 ? "on the route" : `${h.mi.toFixed(h.mi < 3 ? 1 : 0)} mi from the route`}${h.contained != null ? `, ${Math.round(h.contained)}% contained` : ""}`); }
     if (h.type === "wapass" && t <= h.fetchedAt + HAZ_HOURS*H3) for (const r of h.rs) { const l = waLevel(veh, r.text); if (!l) continue;
-      lv = Math.max(lv, l); why.push(`WSDOT ${h.name}: ${r.text.replace(/\.\s*$/, "")} (reported ${fmtT(h.updated, false)})`); }
+      lv = Math.max(lv, l); why.push(`WSDOT ${h.name}: ${r.text.replace(/\.\s*$/, "")}`); }
   }
   const aq = m.haz && m.haz.aq && m.haz.aq[m.wx.pts.indexOf(bin.wp)];
   if (aq) { const k = aq.t.findIndex(x => x > t) - 1, v = k >= 0 ? aq.v[k] : null;

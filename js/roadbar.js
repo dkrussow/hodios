@@ -55,14 +55,14 @@ function roadAlerts(m, sim, k0 = 0){
         else if (CHAIN_REQ.test(a.text || "") && !/^carry chains/i.test(a.text)) add("chains", a.text, b, t);
       }
       if (a.type === "chains" && t <= a.fetchedAt + CC_HOURS*H3) {
-        const rep = ` (Caltrans, reported ${fmtT(a.fetchedAt, false)})`;
+        const rep = "";
         if (a.kind === "closed") add("closed", `${rt} closed at ${a.place}${rep}`, b, t);
         else if (a.kind === "held") add("closed", `All traffic held on ${rt} at ${a.place}${rep}`, b, t);
         else if (a.kind === "trailers") add("chains", `Trailers turned around on ${rt} at ${a.place}${rep}`, b, t);
         else if (!a.kind) { const key = `chains|cc|${a.status}|${rt}`, g = out.get(key);   // one line for all checkpoints of one control
           if (!g) out.set(key, {key, sev:"chains", mile:b.from, t, st:stateAt(b.P), places:[a.place], txt:`Chain control ${a.status} on ${rt} at ${a.place}${rep}`});
           else if (!g.places.includes(a.place)) { g.places.push(a.place);
-            g.txt = `Chain control ${a.status} on ${rt}, ${g.places[0]} to ${a.place} (${g.places.length} checkpoints${rep.replace(" (", ", ")}`; } }
+            g.txt = `Chain control ${a.status} on ${rt}, ${g.places[0]} to ${a.place}`; } }
       }
     }
     // Washington pass reports (hazards.js) only come through as reasons
@@ -93,7 +93,7 @@ let roadSeen = null;   // keys shown at the last check, so anything new after a 
 function roadBarHTML(items, opts){
   const closed = items.filter(x => x.sev === "closed"), chains = items.filter(x => x.sev === "chains");
   const title = closed.length && chains.length ? "Road closed and chain controls ahead" : closed.length ? "Road closed ahead" : "Chain control in effect ahead";
-  const line = x => `<li>${opts.isNew(x) ? '<span class="rb-new">NEW</span> ' : ""}${x.txt} · mile ${x.mile.toFixed(0)}, you'd reach it about ${fmtT(x.t, false)}</li>`;
+  const line = x => `<li>${opts.isNew(x) ? '<span class="rb-new">NEW</span> ' : ""}${x.txt} · mile ${x.mile.toFixed(0)}, ${fmtT(x.t, false)}</li>`;
   const shown = [...closed, ...chains].slice(0, 3), more = items.length - shown.length;
   let rr = "";
   if (closed.length) {
