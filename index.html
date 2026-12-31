@@ -267,7 +267,7 @@
 </div>
 
 <div class="driver" id="driver" hidden>
-  <div class="top"><span>Hodios · driver</span><span id="d-clock"></span></div>
+  <div class="top"><span>Hodios · driver</span><button class="btn ghost d-search" type="button" id="d-search" aria-label="Search along the road">🔍 Search</button><span id="d-clock"></span></div>
   <section id="d-oasis" class="d-oasis" hidden aria-label="Next charging stop"></section>
   <div class="d-refresh"><button class="btn" type="button" id="d-ref">Refresh forecast</button><span id="d-age"></span></div>
   <div class="roadbar d-road" id="d-road" role="status" hidden></div>
@@ -293,7 +293,7 @@
   </div>
   <div class="o-sheet" id="o-sheet" hidden><div class="o-sheet-in" id="o-sheet-in"></div></div>
   <div class="o-sheet" id="o-search" hidden><div class="o-sheet-in">
-    <div class="o-vtop"><b>Search chargers and places</b><button class="btn sm o-use" type="button" id="o-search-map" hidden>🗺 See on map</button><button class="btn ghost sm" type="button" id="o-search-close">✕ Close</button></div>
+    <div class="o-vtop"><b id="o-search-title">Search chargers and places</b><button class="btn sm o-use" type="button" id="o-search-map" hidden>🗺 See on map</button><button class="btn ghost sm" type="button" id="o-search-close">✕ Close</button></div>
     <label class="o-big">Looking for<select id="o-q"></select></label>
     <label class="o-big" id="o-name-row" hidden>Tesla station name<input id="o-name" type="search" placeholder="e.g. Kettleman" autocomplete="off"></label>
     <ol class="o-results" id="o-results"></ol></div></div>
