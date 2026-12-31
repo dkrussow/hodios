@@ -186,7 +186,7 @@ function oasisPlan(route, energy, cands, opt = {}){
   if (ba < 0) {
     let g = 0, ga = null, gb = null; for (let i = 1; i < N; i++) if (pts[i].mile - pts[i-1].mile > g) { g = pts[i].mile - pts[i-1].mile; ga = pts[i-1]; gb = pts[i]; }
     const gtxt = g > 120 ? ` The longest stretch with no Supercharger is ${g.toFixed(0)} mi (${ga.start ? "from here" : oesc0(ga.name)} to ${gb.end ? "the destination" : oesc0(gb.name)}).` : "";
-    const ptxt = pick.size ? " A stop you picked may be closed when you'd get there or too far from the others: tap Let Hodios choose." : "";
+    const ptxt = pick.size ? " A stop you picked may be closed when you'd get there or too far from the others: tap Let Travel Buddha choose." : "";
     return {stops:[], ok:false, arrive:null, cands, pts, gap:g, why:"No set of Superchargers on this route keeps the reserve and a bad-day margin." + gtxt + ptxt + " Start fuller, lower the arrival target, or pick another route."};
   }
   const stops = []; let j = N - 1, a = ba;
@@ -303,9 +303,9 @@ function oasisPop(c, at){
   el.innerHTML = `<b>${st ? `<span class="o-num">${plan.stops.indexOf(st) + 1}</span>` : ""}${oesc(c.name)}</b><br><span class="o-kw ${KW_CLASS(c.kw)}">${c.kw} kW · ${c.stalls || "?"} stalls</span>
     <div class="note">mile ${c.mile.toFixed(0)}${st ? ` · arrive ${st.arrive}% · charge ${st.min} min to ${st.depart}%` : ""}${real.hours ? " · " + oesc(real.hours) : ""}${c.status === "CLOSED_TEMP" ? " · <b class='bad'>temporarily closed</b>" : ""}</div>
     ${typeof ratingHTML === "function" ? ratingHTML(c) : ""}<div class="o-chips">${chipsHTML(real, 5)}</div>
-    <div class="o-btns">${!st && c.status !== "CLOSED_TEMP" ? `<button class="btn o-use" type="button" data-use>Use this stop</button>` : ""}${picked ? `<button class="btn ghost" type="button" data-unpick>Let Hodios choose</button>` : ""}</div>`;
+    <div class="o-btns">${!st && c.status !== "CLOSED_TEMP" ? `<button class="btn o-use" type="button" data-use>Use this stop</button>` : ""}${picked ? `<button class="btn ghost" type="button" data-unpick>Let Travel Buddha choose</button>` : ""}</div>`;
   const pop = L.popup({maxWidth:300, minWidth:220, autoPanPaddingTopLeft:[10, 80], autoPanPaddingBottomRight:[10, 20]}).setLatLng(at).setContent(el).openOn(map);
-  const again = () => { map.closePopup(pop); renderOasis().then(() => { const n = S.oasis; if (n) status(n.ok ? `Re-planned: ${n.stops.length} stop${n.stops.length === 1 ? "" : "s"}, arrive ${n.arrive}%.` : "No safe plan with that stop. Tap it and choose Let Hodios choose."); }); };
+  const again = () => { map.closePopup(pop); renderOasis().then(() => { const n = S.oasis; if (n) status(n.ok ? `Re-planned: ${n.stops.length} stop${n.stops.length === 1 ? "" : "s"}, arrive ${n.arrive}%.` : "No safe plan with that stop. Tap it and choose Let Travel Buddha choose."); }); };
   el.querySelector("[data-use]")?.addEventListener("click", () => { oPicks().add(c.id); if (typeof OD !== "undefined") OD.skip.delete(c.id); again(); });
   el.querySelector("[data-unpick]")?.addEventListener("click", () => { oPicks().delete(c.id); again(); });
 }
@@ -401,7 +401,7 @@ function odBtnsHTML(next){
 /* Battery shortcut beside Go to / Skip / Nearest: shows the level Oasis is using; tapping opens the phone's number wheel to set it. */
 function odBattBtn(){
   const p = OD.plan, cur = p && p.socNow != null ? Math.round(p.socNow) : null, set = p && p.socFrom === "now";
-  return `<label class="btn o-batt ${set ? "set" : ""}" title="Set the battery % the car shows now; Hodios re-plans from it">🔋 Battery <span>${cur != null ? cur + "%" : "?"}</span><small>${set ? "set by you · tap to change" : "estimate · tap to set"}</small>
+  return `<label class="btn o-batt ${set ? "set" : ""}" title="Set the battery % the car shows now; Travel Buddha re-plans from it">🔋 Battery <span>${cur != null ? cur + "%" : "?"}</span><small>${set ? "set by you · tap to change" : "estimate · tap to set"}</small>
     <select id="o-now2" aria-label="Battery now, percent">${Array.from({length:100}, (_, i) => 100 - i).map(v => `<option value="${v}" ${v === cur ? "selected" : ""}>${v}%</option>`).join("")}</select></label>`;
 }
 let odKey = "", odBusy = false;
@@ -418,7 +418,7 @@ async function renderOasisDriver(k, live, here, force){
   const nowLine = `<div class="o-soc">Battery now about <b>${plan.socNow}%</b> <small>${plan.socFrom === "now" ? "from your Battery now" : plan.socFrom === "plan" ? "estimated from the plan; set Battery now if it differs" : "estimated; set Battery now"}</small></div>`;
   const next = plan.ok ? plan.stops[0] : null;
   if (!plan.ok) {
-    box.innerHTML = `<div class="o-next bad"><div class="o-lab">CHARGING</div><div class="o-big1">No safe plan from here</div><p>${oesc(plan.why)}</p>${oPicks().size ? `<p><button class="btn" type="button" id="o-unpickall">Let Hodios choose (drop the stop${oPicks().size === 1 ? "" : "s"} you picked)</button></p>` : ""}${nowLine}${odSliderHTML()}${odBtnsHTML(null)}</div><div id="o-nearlist"></div>`;
+    box.innerHTML = `<div class="o-next bad"><div class="o-lab">CHARGING</div><div class="o-big1">No safe plan from here</div><p>${oesc(plan.why)}</p>${oPicks().size ? `<p><button class="btn" type="button" id="o-unpickall">Let Travel Buddha choose (drop the stop${oPicks().size === 1 ? "" : "s"} you picked)</button></p>` : ""}${nowLine}${odSliderHTML()}${odBtnsHTML(null)}</div><div id="o-nearlist"></div>`;
   } else if (!next) {
     box.innerHTML = `<div class="o-next"><div class="o-lab">NO MORE CHARGING NEEDED</div><div class="o-big1">Arrive with about ${plan.arrive}%</div>${nowLine}${odSliderHTML()}${odBtnsHTML(null)}</div><div id="o-nearlist"></div>`;
   } else {
@@ -594,7 +594,7 @@ function odCard(site){
     ${typeof ratingHTML === "function" ? ratingHTML(site) : ""}
     <div class="o-chips">${chipsHTML(real, 5)}</div>
     <div class="o-btns"><a class="btn go" target="_blank" rel="noopener" href="${goToLink({lat:site.lat, lon:site.lon})}">Go to</a><button class="btn ghost" type="button" id="o-cnote">Add note</button>
-      <button class="btn ghost" type="button" id="o-call">All places</button>${st ? `<button class="btn ghost o-skipc" type="button" id="o-cskip">Skip stop</button>` : site.status === "CLOSED_TEMP" ? "" : `${OD.plan.stops.length ? `<button class="btn ghost" type="button" id="o-cswap">Replace stop ${odNearStop(site).n}</button>` : ""}<button class="btn o-use" type="button" id="o-cuse">Use this stop</button>`}${oPicks().has(site.id) ? `<button class="btn ghost" type="button" id="o-cunpick">Let Hodios choose</button>` : ""}</div>
+      <button class="btn ghost" type="button" id="o-call">All places</button>${st ? `<button class="btn ghost o-skipc" type="button" id="o-cskip">Skip stop</button>` : site.status === "CLOSED_TEMP" ? "" : `${OD.plan.stops.length ? `<button class="btn ghost" type="button" id="o-cswap">Replace stop ${odNearStop(site).n}</button>` : ""}<button class="btn o-use" type="button" id="o-cuse">Use this stop</button>`}${oPicks().has(site.id) ? `<button class="btn ghost" type="button" id="o-cunpick">Let Travel Buddha choose</button>` : ""}</div>
     ${!st && real.hours && !oasisOpenAt(real.hours, odClockAt(site.mile), 20) ? `<p class="note"><b class="bad">Likely closed when you get there</b> (${oesc(real.hours)})</p>` : ""}
     <p class="o-hint">Hold the card for everything within ½ mile</p>`;
   $id("o-cskip")?.addEventListener("click", () => { OD.skip.add(site.id); odClose(); renderOasisDriver(OD.k, OD.live, OD.here, true); });
@@ -617,7 +617,7 @@ async function odReplan(site){
   await renderOasisDriver(OD.k, OD.live, OD.here, true);
   if (S.oasis) renderOasis();   // keep the trip page in step
   if (!$id("o-view").hidden) { odDraw(); odTitle(); odList(); const now = OD.plan && OD.plan.cands.find(c => c.id === site.id) || site; odCard(now);
-    const ok = OD.plan && OD.plan.ok; $id("o-card").insertAdjacentHTML("afterbegin", `<p class="o-flash ${ok ? "" : "bad"}">${ok ? `Plan updated: ${OD.plan.stops.length} stop${OD.plan.stops.length === 1 ? "" : "s"}, arrive ${OD.plan.arrive}%` : "No safe plan with this stop. Tap Let Hodios choose."}</p>`); $id("o-card").scrollTop = 0; }
+    const ok = OD.plan && OD.plan.ok; $id("o-card").insertAdjacentHTML("afterbegin", `<p class="o-flash ${ok ? "" : "bad"}">${ok ? `Plan updated: ${OD.plan.stops.length} stop${OD.plan.stops.length === 1 ? "" : "s"}, arrive ${OD.plan.arrive}%` : "No safe plan with this stop. Tap Let Travel Buddha choose."}</p>`); $id("o-card").scrollTop = 0; }
 }
 function odClockAt(mile){ const clk = oasisClock(S.m, S.sim); if (!clk) return Date.now(); const off = Date.now() > S.sim.t0 ? Date.now() - clk(S.m.bins[OD.k].from) : 0; return clk(mile) + off; }
 /* Long press: the full list of places within half a mile. */

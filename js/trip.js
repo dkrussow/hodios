@@ -61,8 +61,8 @@ function gpxText(){
   const pt = (p, nm) => `<rtept lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"><name>${esc(nm)}</name></rtept>`;
   const rte = [pt(route.from, route.from.name || "Start"), ...holdPoints(route).map(h => pt(h, `${h.road || "Via"} (mile ${h.mile.toFixed(0)})`)), pt(route.to, route.to.name || "End")];
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Hodios" xmlns="http://www.topografix.com/GPX/1/1">
-<metadata><name>${esc(name)}</name><desc>${esc(`Hodios route, ${route.miles.toFixed(0)} mi, planned to leave ${fmtT(sim.t0)}. Check that your navigation app follows the same roads.`)}</desc><time>${new Date().toISOString()}</time></metadata>
+<gpx version="1.1" creator="Travel Buddha" xmlns="http://www.topografix.com/GPX/1/1">
+<metadata><name>${esc(name)}</name><desc>${esc(`Travel Buddha route, ${route.miles.toFixed(0)} mi, planned to leave ${fmtT(sim.t0)}. Check that your navigation app follows the same roads.`)}</desc><time>${new Date().toISOString()}</time></metadata>
 <rte><name>${esc(name)}</name>${rte.join("")}</rte>
 <trk><name>${esc(name)}</name><trkseg>${trk.join("")}</trkseg></trk>
 </gpx>`;
@@ -166,8 +166,8 @@ function renderFuelForm(){
   $("#gpx").addEventListener("click", downloadGPX);
   $("#gmaps").addEventListener("click", () => store.set("navapp", "google")); $("#amaps").addEventListener("click", () => store.set("navapp", "apple"));
   $("#family").addEventListener("click", () => { const p = $("#fampanel"); p.hidden = !p.hidden; if (!p.hidden) { renderFamily(); p.scrollIntoView({behavior:"smooth", block:"nearest"}); } });
-  $("#fam-send").addEventListener("click", () => shareText(familyText(), "Hodios trip plan", $("#fam-send").parentElement));
-  $("#d-checkin").addEventListener("click", () => shareText(checkinText(), "Hodios check-in", $("#d-checkin").parentElement));
+  $("#fam-send").addEventListener("click", () => shareText(familyText(), "Travel Buddha trip plan", $("#fam-send").parentElement));
+  $("#d-checkin").addEventListener("click", () => shareText(checkinText(), "Travel Buddha check-in", $("#d-checkin").parentElement));
   for (const id of ["f-mpgtow", "f-mpg", "f-gal", "f-kwhmi", "f-kwh"]) $("#" + id).addEventListener("change", () => {
     const v = id => parseFloat($("#" + id).value), f = fuelSet();
     for (const [k, id2] of [["mpgTow", "f-mpgtow"], ["mpg", "f-mpg"], ["gal", "f-gal"], ["kwhMi", "f-kwhmi"], ["kwh", "f-kwh"]]) if (v(id2) > 0) f[k] = v(id2);

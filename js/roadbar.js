@@ -98,7 +98,7 @@ function roadBarHTML(items, opts){
   let rr = "";
   if (closed.length) {
     const alt = rerouteFor(opts.here);
-    rr = alt ? `<p class="rb-rr"><b>Hodios suggests route ${alt.k + 1}</b> (${alt.roads}): it avoids the closure${alt.extra > 0 ? `, about ${fmtDur(alt.extra/60)} longer` : ""}${alt.red >= .5 ? `, but has ${alt.red.toFixed(0)} mi of red` : ""}. <button type="button" class="btn sm" data-rr="${alt.k}">Use route ${alt.k + 1}</button></p>`
+    rr = alt ? `<p class="rb-rr"><b>Travel Buddha suggests route ${alt.k + 1}</b> (${alt.roads}): it avoids the closure${alt.extra > 0 ? `, about ${fmtDur(alt.extra/60)} longer` : ""}${alt.red >= .5 ? `, but has ${alt.red.toFixed(0)} mi of red` : ""}. <button type="button" class="btn sm" data-rr="${alt.k}">Use route ${alt.k + 1}</button></p>`
       : opts.driver ? `<p class="rb-rr">None of the planned routes avoid it from here. Check the state's road site below, or plan again from your location.</p>`
       : `<p class="rb-rr">None of the routes shown avoid it. <button type="button" class="btn sm" data-rr="find">Find a way around</button></p>`;
   }

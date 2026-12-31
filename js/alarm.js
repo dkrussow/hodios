@@ -10,8 +10,8 @@
 (() => {
   const REPO = "dkrussow/hodios", WF = "reopen-alarm.yml", API = `https://api.github.com/repos/${REPO}/actions`;
   const CC = "https://cwwp2.dot.ca.gov/data/d3/cc/ccStatusD03.json";
-  const KEY_URL = "https://github.com/settings/personal-access-tokens/new?" + new URLSearchParams({name:"Hodios reopen alarm",
-    description:"Lets the Hodios page start and stop the I-80 reopen alarm. Kept only on my phone.", expires_in:"366", actions:"write"});
+  const KEY_URL = "https://github.com/settings/personal-access-tokens/new?" + new URLSearchParams({name:"Travel Buddha reopen alarm",
+    description:"Lets the Travel Buddha page start and stop the I-80 reopen alarm. Kept only on my phone.", expires_in:"366", actions:"write"});
   const el = id => document.getElementById(id), chk = el("i80chk"), res = el("i80-res"), box = el("al"), msg = el("al-msg");
   if (!chk || !box) return;
   const getKey = () => store.get("ghkey", ""), setKey = k => store.set("ghkey", k);
