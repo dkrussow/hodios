@@ -115,7 +115,7 @@ async function fetchWeather(route, onProgress = () => {}){
   const al = await nwsJSON(`${NWS}/alerts/active?area=${states.join(",")}`);
   const zones = new Set(pts.flatMap(p => [p.zone, p.county]));
   const alerts = al.features.map(f => f.properties)
-    .filter(a => (a.geocode && a.geocode.UGC || []).some(z => zones.has(z)))
+    .filter(a => (a.geocode && a.geocode.UGC || []).some(z => zones.has(z)) && !/Coastal Flood|Lakeshore Flood|Beach Hazards|High Surf|Rip Current|Hydrologic Outlook/.test(a.event))   // coast and beach alerts don't touch the road
     .map(a => ({event:a.event, severity:a.severity, headline:a.headline, onset:Date.parse(a.onset||a.effective),
                 ends:a.ends ? Date.parse(a.ends) : Math.max(Date.parse(a.expires), Date.parse(a.onset||a.effective) + 12*3600e3), /* no end given: expiry is only when NWS reissues it */ ugc:a.geocode.UGC.filter(z => zones.has(z)), url:a["@id"]}));
   onProgress("Checking avalanche centers…");

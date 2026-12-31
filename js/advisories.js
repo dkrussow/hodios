@@ -38,8 +38,8 @@ const OREGON_URL = "https://raw.githubusercontent.com/dkrussow/hodios/oregon-dat
 /* Oregon (TripCheck) and Utah (UDOT) items, copied by the GitHub job; each reason says how fresh the copy is. */
 async function fetchCopied(file, who){
   const r = await fetch(OREGON_URL.replace("oregon.json", file), {cache:"no-cache"}); if (!r.ok) throw new Error(`${who} data ${r.status}`);
-  const j = await r.json(), age = Date.now() - j.fetchedAt, asOf = fmtT(j.fetchedAt, false);
-  return j.closures.map(c => ({...c, end:c.end ?? Infinity, text:`${c.text} (${who}, as of ${asOf}${age > 2*H3 ? ", may be out of date" : ""})`}));
+  const j = await r.json(), old = Date.now() - j.fetchedAt > 2*H3;
+  return j.closures.map(c => ({...c, end:c.end ?? Infinity, text:shortText(c.text) + (old ? " (may be out of date)" : "")}));
 }
 const fetchOregon = () => fetchCopied("oregon.json", "TripCheck"), fetchUtah = () => fetchCopied("utah.json", "UDOT");
 /* WSDOT highway alerts in the same shape as Caltrans closures. */
@@ -51,7 +51,7 @@ async function fetchWSDOT(){
     const lane = /lane|shoulder|alternating|flagger|reduced to/i.test(h);
     const kind = full ? "Full" : /^(High|Highest)$/.test(a.Priority) ? "Alert" : lane ? "Lane" : null;
     if (!kind || !st.Latitude) return null;
-    return {src:"WSDOT", kind, work:cat.toLowerCase(), text:h.length > 150 ? h.slice(0, 147).replace(/\s\S*$/, "") + "…" : h, flow:WS_DIR[st.Direction] || "", route:st.RoadName || "",
+    return {src:"WSDOT", kind, work:cat.toLowerCase(), text:shortText(h), flow:WS_DIR[st.Direction] || "", route:st.RoadName || "",
       a:[st.Latitude, st.Longitude], b:en.Latitude ? [en.Latitude, en.Longitude] : [st.Latitude, st.Longitude],
       place:st.Description || (st.MilePost ? `milepost ${st.MilePost}` : ""), start:wsDate(a.StartTime) || 0,
       end:wsDate(a.EndTime) || Infinity, id:"wa" + a.AlertID};
@@ -63,7 +63,16 @@ function dirOK(flow, head){
   return Math.cos((head - want)*Math.PI/180) > -0.2;
 }
 
-const safe = list => list.map(c => ({...c, text:noTags(c.text), place:noTags(c.place), route:noTags(c.route)}));
+/* Road reports in plain short form: no links, emails, phone numbers or project contacts; one sentence or two, about 110 characters. */
+function shortText(t){
+  t = String(t || "").replace(/https?:\/\/\S+|www\.\S+|\S+@\S+\.\S+/g, "").replace(/\(?\d{3}\)?[-. ]\d{3}[-. ]\d{4}/g, "")
+    .replace(/\b(contact|call|for more info(rmation)?|visit)\b:?\s*$/i, "").replace(/\b(contact|call)\b:?\s*(?=[.;,]|$)/gi, "")
+    .replace(/\s{2,}/g, " ").replace(/\s+([.,;])/g, "$1").replace(/[\s,;:]+$/, "").trim();
+  return t.length > 110 ? t.slice(0, 107).replace(/\s\S*$/, "") + "…" : t;
+}
+/* Checkpoint names without feed clutter: "CA / NV Stateline- Gold Ranch (End of Control)" -> "CA / NV Stateline - Gold Ranch". */
+const cleanPlace = p => String(p || "").replace(/^[A-Z]{2}\s*\/\s*[A-Z]{2}\s+State\s*line\s*-\s*/i, "").replace(/\s*\((end|start|beginning) of control\)/i, "").replace(/\s*-\s*/g, " - ").trim();
+const safe = list => list.map(c => ({...c, text:noTags(c.text), place:cleanPlace(noTags(c.place)), route:noTags(c.route)}));
 async function fetchAdvisories(route){
   // only California routes for now; districts the route could touch are all fetched (each feed is small)
   const inCA = route.P.some((p, i) => { if (i % 40) return false; const [la, lo] = p;
@@ -149,16 +158,16 @@ function advisoryAt(veh, bin, t){
         if (veh.trailer) why.push(`${a.src || "Road report"}: chain requirement (trailer: don't go)`); }
     }
     if (a.type === "chains" && t <= a.fetchedAt + CC_HOURS*H3) {
-      const strict = veh.trailer || veh.chains, rep = `(Caltrans, reported ${fmtT(a.fetchedAt, false)})`;
-      if (a.kind === "closed") { lv = 3; why.push(`Road closed at ${a.place} ${rep}`); }
+      const strict = veh.trailer || veh.chains;
+      if (a.kind === "closed") { lv = 3; why.push(`Road closed at ${a.place}`); }
       else if (a.kind === "held") { lv = 3;   // all traffic held = Warning for everyone (Dave, Dec 29)
-        why.push(`All traffic held at ${a.place} ${rep}`); }
-      else if (a.kind === "trailers") { lv = Math.max(lv, veh.trailer ? 3 : 2); why.push(`Trailers being turned around at ${a.place}, traction problems ${rep}`); }
-      else if (a.kind === "doubles") { lv = Math.max(lv, veh.trailer ? 2 : 1); why.push(`Trucks with doubles turned around at ${a.place} ${rep}`); }
+        why.push(`All traffic held at ${a.place}`); }
+      else if (a.kind === "trailers") { lv = Math.max(lv, veh.trailer ? 3 : 2); why.push(`Trailers turned around at ${a.place}`); }
+      else if (a.kind === "doubles") { lv = Math.max(lv, veh.trailer ? 2 : 1); why.push(`Trucks with doubles turned around at ${a.place}`); }
       else if (a.kind) { lv = Math.max(lv, 2);   // truck-only chain rule = Caution for every vehicle (Dave, Dec 29)
-        why.push(`Truck chain requirement ${a.status} at ${a.place}, chains are up ${rep}`); }
+        why.push(`Truck chain requirement ${a.status} at ${a.place}`); }
       else { const l = a.level >= 3 || strict ? 3 : 2;   // 4WD/AWD: R-1 and R-2 = Caution (Dave, Dec 29)
-        lv = Math.max(lv, l); why.push(`Caltrans chain control ${a.status} at ${a.place} (reported ${fmtT(a.fetchedAt, false)})`); }
+        lv = Math.max(lv, l); why.push(`Chain control ${a.status} at ${a.place}`); }
     }
   }
   return {lv, why:[...new Set(why)]};
