@@ -29,7 +29,7 @@ input[type=range]{padding:0;height:36px;accent-color:var(--accent)}
 .legend i.night{background:var(--night);border:1px solid var(--line)}
 /* driver mode: big, calm, three facts */
 .driver{position:fixed;inset:0;height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#0f1412;color:#eef3f0;z-index:30;display:grid;grid-template-rows:none;align-content:start;gap:12px;padding:max(14px,env(safe-area-inset-top)) 16px calc(90px + env(safe-area-inset-bottom))}
-.driver .top{display:flex;justify-content:space-between;align-items:center;font:700 1.1rem var(--display);letter-spacing:.08em;text-transform:uppercase;color:#9fb0a8}
+.driver .top{display:flex;justify-content:space-between;align-items:center;gap:10px;font:700 1.1rem var(--display);letter-spacing:.08em;text-transform:uppercase;color:#9fb0a8}
 .driver .now{font:700 2.3rem/1.05 var(--display);letter-spacing:.02em}
 .driver .now small{display:block;font:600 1.2rem var(--body);color:#c4d0ca;margin-top:6px}
 .driver .ahead{display:grid;gap:10px;align-content:start}
@@ -241,6 +241,8 @@ canvas#profile{touch-action:pan-y}
 .o-rest{width:100%;border-collapse:collapse;font-size:1.05rem}.o-rest td{padding:8px 4px;border-bottom:1px solid #2c3732}.o-rest td:last-child{text-align:right;color:#5cb860}
 .o-ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.o-ctl label{display:flex;gap:6px;align-items:center;font-size:1.05rem}.o-ctl select{font-size:1.05rem;padding:8px}
 .oasis-ui{color:#eef3f0;font-family:var(--body)}
+.driver .top .d-search{margin-left:auto;min-height:48px;padding:8px 16px;font:700 1.05rem var(--body);letter-spacing:0;text-transform:none}
+.o-view.road .o-tabs{display:none}.o-view.road #o-vtitle{display:block!important;margin-right:auto}
 .o-view{position:fixed;inset:0;z-index:40;background:#0f1412;display:grid;grid-template-rows:auto 1fr}
 .o-vtop{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid #2c3732}.o-vtop b{margin-right:auto;font-size:1.1rem}
 .o-panes{display:grid;grid-auto-flow:column;grid-auto-columns:100%;overflow-x:auto;scroll-snap-type:x mandatory}
