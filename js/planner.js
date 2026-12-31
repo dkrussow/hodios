@@ -171,13 +171,14 @@ function conditions(m, bin, t){
   const slick = ice > 0 || heavy || chains || snowHr > 0.02 || (cold && rainHr > 0.01);   // something on the road, not just fog
   for (const a of alertsAt(m.wx, bin.wp, t)) {
     const e = a.event;
+    if (/Coastal Flood|Lakeshore Flood|Beach Hazards|Hydrologic|Flood Advisory|Flood Watch|Flood Statement/.test(e) && !/Flash Flood/.test(e)) continue;   // roads are rarely affected (Dave, Dec 31); Flood Warning and flash flood alerts still count
     if (/Lake Wind/.test(e)) { if (veh.trailer) { wd = Math.max(wd, 1); why.push("NWS " + e); } }
     else if (/Blizzard Warning|Ice Storm Warning|Snow Squall|Dust Storm Warning|Extreme Cold Warning|Flash Flood Warning/.test(e)) { wl = 3; why.push("NWS " + e); }
     else if (/Winter Storm Warning/.test(e)) { wl = Math.max(wl, 2); why.push("NWS " + e); }   // Caution; the snow itself still raises chains or heavy snow
     else if (/Avalanche Warning/.test(e)) { wl = 3; why.push("NWS " + e); }
     else if (/Avalanche/.test(e)) { wl = Math.max(wl, 2); why.push("NWS " + e); }
     else if (/Blowing Dust|Dust Advisory|Freezing Fog|Freezing Spray|Flood Warning|Cold Weather Advisory|Wind Chill Warning/.test(e)) { wl = Math.max(wl, 2); why.push("NWS " + e); }
-    else if (/Winter Storm Watch|Blizzard Watch|Ice Storm Watch|Winter Weather Advisory|Freeze|Dense Fog|Flood Advisory|Flood Watch|Wind Chill/.test(e)) { wl = Math.max(wl, 1); why.push("NWS " + e); }
+    else if (/Winter Storm Watch|Blizzard Watch|Ice Storm Watch|Winter Weather Advisory|Freeze|Dense Fog|Flash Flood Watch|Wind Chill/.test(e)) { wl = Math.max(wl, 1); why.push("NWS " + e); }
     else if (/High Wind Watch|Extreme Wind Watch/.test(e)) { wd = Math.max(wd, 1); why.push("NWS " + e); }
     else if (/Extreme Wind/.test(e)) { wd = Math.max(wd, veh.trailer ? 3 : 2); why.push("NWS " + e); }
     // general wind warnings and advisories are Minor without a trailer (Dave, Dec 29)

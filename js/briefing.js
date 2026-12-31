@@ -8,6 +8,7 @@ const uniq = a => [...new Set(a)];
 /* Merge "Gusts N mph ..." reasons into one line with the highest gust. */
 function tidy(why){
   why = mergeFires(mergeChains(why));
+  if (why.some(w => /^Chain control |Chain control likely|chains? required/i.test(w))) why = why.filter(w => !/^Truck chain requirement|^Trucks with doubles/.test(w));
   const lag = why.filter(w => /in of snow in the last 24/.test(w));
   why = why.filter(w => !/in of snow in the last 24/.test(w));
   if (lag.length) why.unshift(`${Math.max(...lag.map(w => +w.match(/\d+/)[0]))} in of snow in the last 24 hr; road may still be covered`);
@@ -35,10 +36,10 @@ function mergeFires(why){
   return out;
 }
 /* Caltrans lists every checkpoint of one chain control (Drum, Yuba Gap, Kingvale… Truckee): one line per status,
-   "Caltrans chain control R-2, Drum to Truckee (9 checkpoints, reported 12:11 PM)", trucks on their own plain line. */
+   "Chain control R-2, Drum to Truckee", trucks on their own plain line. */
 function mergeChains(why){
-  const RX = [[/^Caltrans chain control (\S+) at (.+?) \(reported ([^)]+)\)$/, (s, pl, n, t) => `Caltrans chain control ${s}, ${pl} (${n} checkpoints, reported ${t})`],
-              [/^Truck chain requirement (\S+) at (.+?), chains are up \(Caltrans, reported ([^)]+)\)$/, (s, pl, n, t) => `Truck chain requirement ${s}, ${pl} (${n} checkpoints, Caltrans, reported ${t})`]];
+  const RX = [[/^Chain control (\S+) at (.+)$()/, (s, pl) => `Chain control ${s}, ${pl}`],
+              [/^Truck chain requirement (\S+) at (.+)$()/, (s, pl) => `Truck chain requirement ${s}, ${pl}`]];
   const groups = new Map(), out = [];
   for (const w of why) {
     const k = RX.findIndex(([rx]) => rx.test(w)); if (k < 0) { out.push(w); continue; }
@@ -71,14 +72,15 @@ const hiWhy = ws => ws.map(w => w.replace(/^Support: /, "").replace(/,? ?stricte
 function shortBriefing(m, sim){
   const lines = [], items = [];   // items: the same lines, split into level, highlighted reasons, and where/when, for the verdict box
   const lv = sim.worst;
-  lines.push(`Leave ${fmtT(sim.t0)}. Arrive about ${fmtT(sim.arrive)} (${fmtDur(sim.hours)} driving, no stops).`); items.push({text:lines[0]});
+  const day = t => new Date(t).toLocaleDateString("en-US", {weekday:"short"}), same = day(sim.t0) === day(sim.arrive);
+  lines.push(`Leave ${day(sim.t0)} ${fmtT(sim.t0, false)}, arrive about ${same ? "" : day(sim.arrive) + " "}${fmtT(sim.arrive, false)} (${fmtDur(sim.hours)} driving).`); items.push({text:lines[0]});
   if (sim.nodata) { lines.push("Part of this trip is beyond the 7-day forecast."); items.push({text:lines[1]}); return {lv:-1, lines, items}; }
   const wlv = Math.max(...sim.bins.map(r => r.cl));   // weather, wind and support only; grade is listed on its own below
   const bad = stretches(m, sim, Math.max(2, wlv));
   if (wlv <= 1) { lines.push("No snow, ice or strong wind expected along the route" + (lv === 1 ? "; only minor weather (light gusts or rain)." : ".")); items.push({text:lines[lines.length-1]}); }
   for (const s of bad.slice(0, 3)) {
     lines.push(`${LEVEL[s.lv]}: ${s.why.slice(0, 3).join(", ")}, near ${s.places[0] || "mile " + s.from.toFixed(0)}` +
-               ` (miles ${s.from.toFixed(0)}–${s.to.toFixed(0)}, ${fmtT(s.t0, false)}–${fmtT(s.t1, false)}).`);
+               ` (miles ${s.from.toFixed(0)}–${s.to.toFixed(0)}, ${fmtT(s.t0, false)}${fmtT(s.t1, false) !== fmtT(s.t0, false) ? "–" + fmtT(s.t1, false) : ""}).`);
     items.push({lv:s.lv, why:hiWhy(s.why), where:`near ${s.places[0] || "mile " + s.from.toFixed(0)}`,
                 span:`miles ${s.from.toFixed(0)}–${s.to.toFixed(0)}, ${fmtT(s.t0, false)}${fmtT(s.t1, false) !== fmtT(s.t0, false) ? "–" + fmtT(s.t1, false) : ""}`}); }
   // steep grades that set the verdict get their own reason line (towing rule)
@@ -93,7 +95,7 @@ function shortBriefing(m, sim){
   // red that comes only from gaps in gas, chargers, help or signal: the same at any hour, so say so
   const fixed = lv >= 3 && Math.max(...sim.bins.map((r, i) => Math.max(r.wcl ?? r.cl, m.bins[i].gl))) < 3;
   if (fixed) { lines.push("The red on this route is from long gaps in gas, chargers, help or cell signal. Waiting won't change it: plan fuel and check-ins, or pick another route."); items.push({text:lines[lines.length-1]}); }
-  if (sim.nightMi > 1) { lines.push(`About ${sim.nightMi.toFixed(0)} miles after dark (advisory).`); items.push({text:lines[lines.length-1]}); }
+  if (sim.nightMi > 1) { lines.push(`${sim.nightMi.toFixed(0)} mi after dark.`); items.push({text:lines[lines.length-1]}); }
   return {lv, lines, items, fixed};
 }
 
@@ -111,17 +113,16 @@ function fullBriefing(m, sim){
     const steep = Math.max(...bl.bs.map(b => Math.abs(b.grade)));
     const placeA = bl.bs[0].wp.place, placeB = bl.bs[bl.bs.length-1].wp.place;
     const why = tidy(bl.rs.flatMap(r => r.why)).filter(w => !/^Gusts /.test(w));
-    const topT = bl.rs[bl.bs.indexOf(bl.top)].t;
     const parts = [];
-    if (bl.top.z - bl.bs[0].z > 1500 || bl.top.z > 5000) parts.push(`High point ${Math.round(bl.top.z).toLocaleString()} ft at ${fmtT(topT, false)}`);
+    if (bl.top.z - bl.bs[0].z > 1500 || bl.top.z > 5000) parts.push(`top ${Math.round(bl.top.z).toLocaleString()} ft`);
     if (steep >= 5) parts.push(`grades to ${steep.toFixed(0)}%`);
     if (temps.length) parts.push(`${Math.min(...temps).toFixed(0)}–${Math.max(...temps).toFixed(0)}°F`);
     const cross = bl.rs.some(r => r.why.some(w => /crosswind/.test(w)));
-    parts.push(`gusts to ${Math.max(...gusts).toFixed(0)} mph${cross ? " (crosswind)" : ""}`);
+    if (Math.max(...gusts) >= 25) parts.push(`gusts to ${Math.max(...gusts).toFixed(0)} mph${cross ? " (crosswind)" : ""}`);
     return {lv, when:`${fmtT(bl.t0, false)}–${fmtT(bl.t1, false)}`,
             where: placeA === placeB ? `near ${placeA}` : `${placeA} → ${placeB}`,
             miles:`miles ${bl.from.toFixed(0)}–${bl.to.toFixed(0)}`,
-            text: parts.join(", ") + ". " + (why.length ? why.slice(0, 4).join("; ") + "." : "Nothing significant expected.")};
+            text: (parts.length ? parts.join(", ").replace(/^./, c => c.toUpperCase()) + ". " : "") + (why.length ? why.slice(0, 3).join("; ") + "." : "No concerns.")};
   });
 }
 
