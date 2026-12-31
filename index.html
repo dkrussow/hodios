@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Hodios · Guardian of the Road</title>
-<meta name="description" content="Hodios, guardian of the road. Every grade. Every storm. Every mile.">
+<title>Travel Buddha · Know the road before you go</title>
+<meta name="description" content="Travel Buddha: know the road before you go. Every grade. Every storm. Every mile.">
 <meta name="theme-color" content="#0f1412">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("hodios-theme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta name="apple-mobile-web-app-title" content="Hodios">
+<meta name="apple-mobile-web-app-title" content="Travel Buddha">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Unbounded:wght@700;800&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -22,10 +22,10 @@
 <body>
 <div class="gate" id="gate" hidden>
   <div class="panel" role="dialog" aria-labelledby="gate-title">
-    <h2 id="gate-title">Before you use Hodios</h2>
-    <p>Hodios estimates road grades, clearances and conditions from public data, including USGS elevation models, OpenStreetMap and government feeds, using automated calculations. These estimates can be incomplete, out of date or wrong.</p>
-    <p>Hodios does not decide whether a road is safe for you, your vehicle or your trailer. The driver alone remains responsible for choosing a route, obeying posted signs, chain controls and closures, and judging road, weather and vehicle conditions. Nothing in Hodios is 100% accurate, and nothing here means a road is safe.</p>
-    <p>Do not operate Hodios while driving. Use it before you leave, or let a passenger operate it.</p>
+    <h2 id="gate-title">Before you use Travel Buddha</h2>
+    <p>Travel Buddha estimates road grades, clearances and conditions from public data, including USGS elevation models, OpenStreetMap and government feeds, using automated calculations. These estimates can be incomplete, out of date or wrong.</p>
+    <p>Travel Buddha does not decide whether a road is safe for you, your vehicle or your trailer. The driver alone remains responsible for choosing a route, obeying posted signs, chain controls and closures, and judging road, weather and vehicle conditions. Nothing in Travel Buddha is 100% accurate, and nothing here means a road is safe.</p>
+    <p>Do not operate Travel Buddha while driving. Use it before you leave, or let a passenger operate it.</p>
     <label class="check"><input type="checkbox" id="gate-ok"> I have read this, and I accept that I am responsible for every driving decision I make.</label>
     <button class="btn" id="gate-go" disabled>Continue</button>
   </div>
@@ -50,7 +50,7 @@
   <form class="tour-card fb-card" id="fb-form">
     <div class="tour-body">
       <h2 id="fb-title">Send feedback</h2>
-      <p>Bugs, confusing spots, ideas: anything that would make Hodios better. It goes straight to the app's owner.</p>
+      <p>Bugs, confusing spots, ideas: anything that would make Travel Buddha better. It goes straight to the app's owner.</p>
       <label for="fb-text">Comments</label>
       <textarea id="fb-text" rows="5" required maxlength="4000"></textarea>
       <label for="fb-who">Name and email (optional, if you'd like a reply)</label>
@@ -73,7 +73,7 @@
         <label class="chk"><input type="radio" name="al-dir" value="both"> Both directions</label></fieldset>
       <div id="al-setup" hidden>
         <h3>One-time setup on this phone</h3>
-        <p>Hodios starts the alarm through your GitHub account, so this phone needs a GitHub key. It's kept only on this phone and can only start and stop the alarm.</p>
+        <p>Travel Buddha starts the alarm through your GitHub account, so this phone needs a GitHub key. It's kept only on this phone and can only start and stop the alarm.</p>
         <ol>
           <li>Tap <a id="al-keylink" target="_blank" rel="noopener">Make a key on GitHub</a> and sign in. The name and permission are already filled in.</li>
           <li>Under <b>Repository access</b>, choose <b>Only select repositories</b> and pick <b>hodios</b>.</li>
@@ -101,14 +101,14 @@
       <path d="M0 300 C170 254 310 294 470 250 S800 230 1000 266 V300Z" fill="#3a2716"/>
     </svg>
     <div class="hero-tools">
-      <span class="share-app-msg" role="status" aria-live="polite"></span><button type="button" class="btn ghost sm share-app"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg> Share Hodios</button><button type="button" class="btn ghost sm" id="theme-btn" aria-label="Switch to light theme">Light</button>
+      <span class="share-app-msg" role="status" aria-live="polite"></span><button type="button" class="btn ghost sm share-app"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg> Share<span class="sa-name"> Travel Buddha</span></button><button type="button" class="btn ghost sm" id="theme-btn" aria-label="Switch to light theme">Light</button>
       <button type="button" class="btn sm fb-btn" id="fb-open">Send feedback</button>
     </div>
     <div class="hero-in">
       <img src="icons/icon.svg" alt="" width="64" height="64">
       <div>
-        <p class="eyebrow">Guardian of the road</p>
-        <h1 class="wordmark">Hodios</h1>
+        <p class="eyebrow">Know the road before you go</p>
+        <h1 class="wordmark"><span>Travel</span> <span>Buddha</span></h1>
         <p class="tagline">Every grade. Every storm. Every mile. <button type="button" class="linkbtn" id="tour-open">How it works</button></p>
       </div>
     </div>
@@ -121,13 +121,13 @@
       <label>Vehicle<select id="vehicle">
         <option value="tacoma">4WD high clearance (e.g. Toyota truck)</option><option value="low">2WD or low clearance (may need snow chains)</option><option value="tesla">Electric car</option></select></label>
       <label class="check"><input type="checkbox" id="trailer"> Towing a trailer</label>
-      <label class="check oasis-on" hidden title="Hodios picks Tesla Supercharger stops for this route from hills, weather and your reserve, and shows what's near each one."><input type="checkbox" id="oasis"> Plan charging stops</label>
+      <label class="check oasis-on" hidden title="Travel Buddha picks Tesla Supercharger stops for this route from hills, weather and your reserve, and shows what's near each one."><input type="checkbox" id="oasis"> Plan charging stops</label>
       <label class="oasis-on o-start" hidden title="Shortest time: the fewest minutes stopped. Favorite stops: places your family rated well, with your food and restrooms, when they cost only a few extra minutes. Mix: half way.">Charging stops<select id="o-prefer"><option value="fast">Shortest time en route</option><option value="mix">Mix: time and favorites</option><option value="fav">Favorite stops</option></select></label>
       <label class="oasis-on o-start" hidden>Battery at start<select id="o-start"><option value="100">100%</option><option value="95">95%</option><option value="90" selected>90%</option><option value="85">85%</option><option value="80">80%</option><option value="75">75%</option><option value="70">70%</option><option value="65">65%</option><option value="60">60%</option><option value="55">55%</option><option value="50">50%</option><option value="45">45%</option><option value="40">40%</option><option value="35">35%</option><option value="30">30%</option><option value="25">25%</option><option value="20">20%</option></select></label>
-      <label class="check" title="Grades matter most when towing. Off: Hodios looks at weather and services only."><input type="checkbox" id="grades"> Check grades</label>
+      <label class="check" title="Grades matter most when towing. Off: Travel Buddha looks at weather and services only."><input type="checkbox" id="grades"> Check grades</label>
       <label class="check" title="Look for a route whose highest point stays below the height you pick, even if it is longer. Routes still show every pass."><input type="checkbox" id="lowpass"> Avoid high passes</label>
       <label class="lowft">Stay below<select id="lowpass-ft"><option value="5000">5,000 ft</option><option value="6000">6,000 ft</option><option value="7000" selected>7,000 ft</option><option value="8000">8,000 ft</option></select></label>
-      <div class="lownote" id="lowpass-note" role="status" hidden><b>Heads up:</b> looking for a lower route takes longer, usually 2 to 3 minutes, because Hodios tries extra routes around each high pass. <button type="button" class="linkbtn" id="lowpass-ok">OK</button></div>
+      <div class="lownote" id="lowpass-note" role="status" hidden><b>Heads up:</b> looking for a lower route takes longer, usually 2 to 3 minutes, because Travel Buddha tries extra routes around each high pass. <button type="button" class="linkbtn" id="lowpass-ok">OK</button></div>
     </div>
     <div class="row">
       <div class="from-cell"><label>From<input id="from" list="from-list" placeholder="City or address; blank = my location" autocomplete="off"><datalist id="from-list"></datalist></label>
@@ -203,7 +203,7 @@
           <label>Freeway speed I drive<select id="o-cruise"><option value="65">65 mph</option><option value="70">70 mph</option><option value="75">75 mph</option><option value="80">80 mph</option></select></label>
           <label style="flex:1 1 100%">Family notes address (Google Sheet web app, ends in /exec)<input type="url" id="o-notes-url" placeholder="https://script.google.com/macros/s/…/exec"></label></div>
         <p class="note" id="o-notes-msg" style="margin:4px 0 0"></p>
-        <p class="note" style="margin:4px 0 0">Start: 250 Wh/mi (2024 Model 3 Long Range AWD, 75 kWh usable). Hodios adds for speed, heat, cold, wind, rain and climbs, keeps more reserve where chargers are far apart, and checks every leg still works on a bad day (20% more energy).</p>
+        <p class="note" style="margin:4px 0 0">Start: 250 Wh/mi (2024 Model 3 Long Range AWD, 75 kWh usable). Travel Buddha adds for speed, heat, cold, wind, rain and climbs, keeps more reserve where chargers are far apart, and checks every leg still works on a bad day (20% more energy).</p>
         <p class="note" style="margin:4px 0 0">Charging 10→60% takes about 15 min at 250 kW and faster sites, 19 min at 150 kW (stalls shared in pairs) and 37 min at 72 kW. The car takes at most 250 kW, so 325 and 500 kW sites are no faster for it than 250 kW ones. Charging stops (on the trip form): Shortest time counts charging, the detour and a 10-minute stop, and picks the least total time. Favorite stops gives each stop up to 6 minutes of credit for family ratings (Overall, Loo Review, Safety) and your food and restrooms, and up to 10 minutes against a poorly rated site. Mix gives half that, up to 3.</p></details>
       </details>
     </article>
@@ -263,11 +263,11 @@
 
     <p class="note" id="sources"></p>
   </section>
-  <footer class="share-foot">Know someone who tows, drives an electric car or crosses mountain passes? <button type="button" class="linkbtn share-app">Share Hodios</button><span class="share-app-msg" role="status" aria-live="polite"></span></footer>
+  <footer class="share-foot">Know someone who tows, drives an electric car or crosses mountain passes? <button type="button" class="linkbtn share-app">Share Travel Buddha</button><span class="share-app-msg" role="status" aria-live="polite"></span></footer>
 </div>
 
 <div class="driver" id="driver" hidden>
-  <div class="top"><span>Hodios · driver</span><button class="btn ghost d-search" type="button" id="d-search" aria-label="Search along the road">🔍 Search</button><span id="d-clock"></span></div>
+  <div class="top"><span>Travel Buddha · driver</span><button class="btn ghost d-search" type="button" id="d-search" aria-label="Search along the road">🔍 Search</button><span id="d-clock"></span></div>
   <section id="d-oasis" class="d-oasis" hidden aria-label="Next charging stop"></section>
   <div class="d-refresh"><button class="btn" type="button" id="d-ref">Refresh forecast</button><span id="d-age"></span></div>
   <div class="roadbar d-road" id="d-road" role="status" hidden></div>

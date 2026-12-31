@@ -4,7 +4,7 @@
   const C = "#c9a24e", W = "#eef4f1", G = "#2e7d32", Y = "#c9a227", O = "#e07b1a", R = "#c0392b";
   const svg = body => `<svg viewBox="0 0 320 150" xmlns="http://www.w3.org/2000/svg" fill="none" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
   const STEPS = [
-    {t:"Welcome to Hodios", x:"Hodios helps you decide when to leave and which way to go. It checks the weather at the hour you reach each mile, steep grades, and how far apart gas, chargers and help are.",
+    {t:"Welcome to Travel Buddha", x:"Travel Buddha helps you decide when to leave and which way to go. It checks the weather at the hour you reach each mile, steep grades, and how far apart gas, chargers and help are.",
      a:svg(`<path d="M40 130 C90 120 110 60 160 70 S240 40 280 20" stroke="${W}" stroke-width="10"/><path d="M40 130 C90 120 110 60 160 70 S240 40 280 20" stroke="${C}" stroke-width="2" stroke-dasharray="8 8"/><circle cx="40" cy="130" r="8" fill="${C}"/><circle cx="280" cy="20" r="8" fill="${W}"/>`)},
     {t:"Tell it what you drive", x:"Pick 4WD, 2WD or electric, and tick Towing a trailer if you are. Grades only count when towing, or when you tick Check grades.",
      a:svg(`<rect x="40" y="66" width="60" height="40" rx="5" stroke="${W}" stroke-width="4"/><circle cx="70" cy="112" r="9" stroke="${C}" stroke-width="4"/><path d="M100 100h16" stroke="${W}" stroke-width="3"/><rect x="116" y="70" width="80" height="36" rx="6" stroke="${W}" stroke-width="4"/><path d="M196 82h24l14 14v10h-38z" stroke="${W}" stroke-width="4"/><circle cx="141" cy="112" r="10" stroke="${C}" stroke-width="4"/><circle cx="216" cy="112" r="10" stroke="${C}" stroke-width="4"/>`)},

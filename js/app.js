@@ -287,13 +287,13 @@ function shareURL(){
   return u.toString();
 }
 $("#share").addEventListener("click", async () => {
-  const sb = shortBriefing(S.m, S.sim), text = `Hodios trip plan: ${$("#from").value || "my location"} to ${$("#to").value}\n${LEVEL[sb.lv] || ""}\n` + sb.lines.join("\n");
+  const sb = shortBriefing(S.m, S.sim), text = `Travel Buddha trip plan: ${$("#from").value || "my location"} to ${$("#to").value}\n${LEVEL[sb.lv] || ""}\n` + sb.lines.join("\n");
   const url = shareURL();
-  if (navigator.share) { try { await navigator.share({title:"Hodios trip plan", text, url}); return; } catch (e) { if (e.name === "AbortError") return; } }
+  if (navigator.share) { try { await navigator.share({title:"Travel Buddha trip plan", text, url}); return; } catch (e) { if (e.name === "AbortError") return; } }
   const body = encodeURIComponent(text + "\n" + url);
   const box = document.createElement("div"); box.className = "actions";
   box.innerHTML = `<a class="btn ghost" href="sms:?&body=${body}">Text</a><a class="btn ghost" href="https://wa.me/?text=${body}" target="_blank" rel="noopener">WhatsApp</a>` +
-    `<a class="btn ghost" href="mailto:?subject=${encodeURIComponent("Hodios trip plan")}&body=${body}">Email</a>`;
+    `<a class="btn ghost" href="mailto:?subject=${encodeURIComponent("Travel Buddha trip plan")}&body=${body}">Email</a>`;
   $("#share").parentElement.after(box);
   try { await navigator.clipboard.writeText(text + "\n" + url); status("Plan copied. Or pick Text, WhatsApp or Email."); } catch (e) {}
 });
