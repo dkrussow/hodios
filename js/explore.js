@@ -148,7 +148,7 @@ function openDetail(mk){
     h.push(`<section><h3>Weather when you're there</h3><ul>
       <li>${windTxt(g) || "Light wind"} at mile ${m.bins[sim.bins.indexOf(g)].mile.toFixed(0)}</li>
       <li>Coldest ${cold.tF != null ? Math.round(cold.tF) + "°F" : "n/a"}${sn.snowHr > .02 ? `; snow up to ${sn.snowHr.toFixed(1)} in/hr` : "; no snow falling"}${s24.snow24 >= 1 ? `; up to ${s24.snow24.toFixed(0)} in in the previous 24 hr` : ""}</li>
-      ${uniq(ok.flatMap(r => r.alerts || [])).map(a => `<li>NWS ${a}</li>`).join("")}
+      ${uniq(ok.flatMap(r => r.alerts || [])).map(a => `<li>${typeof whySpan === "function" ? whySpan("NWS " + a, m.veh, mk.lv) : "NWS " + a}</li>`).join("")}
       <li>${tidy(ok.flatMap(r => r.why)).filter(x => !/^NWS/.test(x)).map(w => typeof whySpan === "function" ? whySpan(w, m.veh, mk.lv) : w).join("; ") || "No weather concerns"}</li></ul></section>`);
   } else h.push(`<section><h3>Weather</h3><p>Beyond the 7-day forecast.</p></section>`);
   if (bs[0].sv) {
