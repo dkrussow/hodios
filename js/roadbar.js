@@ -65,12 +65,16 @@ function roadAlerts(m, sim, k0 = 0){
             g.txt = `Chain control ${a.status} on ${rt}, ${g.places[0]} to ${a.place}`; } }
       }
     }
+    // NWS Blizzard Warning: red for every vehicle, and listed in the bar too (Dave, Jan 1)
+    if ((r.alerts || []).some(e => /Blizzard Warning/.test(e))) add("blizzard", `NWS Blizzard Warning${b.wp && b.wp.place ? ` near ${b.wp.place}` : ""}`, b, t, {});
     // Washington pass reports (hazards.js) only come through as reasons
     for (const w of r.why || []) if (/^WSDOT [^:]+:/.test(w)) {
       if (/\bclosed\b/i.test(w)) add("closed", w, b, t); else if (CHAIN_REQ.test(w) && !/vehicles over/i.test(w)) add("chains", w, b, t);
     }
   }
-  return [...out.values()].sort((x, y) => (x.sev === "closed" ? 0 : 1) - (y.sev === "closed" ? 0 : 1) || x.mile - y.mile);
+  const vals = [...out.values()], SEV_ORD = {closed:0, blizzard:1, chains:2};
+  const bz = vals.filter(x => x.sev === "blizzard").sort((x, y) => x.mile - y.mile).slice(1);   // one blizzard line: where it starts
+  return vals.filter(x => !bz.includes(x)).sort((x, y) => SEV_ORD[x.sev] - SEV_ORD[y.sev] || x.mile - y.mile);
 }
 
 /* A route option that avoids every closure. Driver mode: only one that passes near where you are now. */
@@ -91,10 +95,12 @@ function rerouteFor(here){
 
 let roadSeen = null;   // keys shown at the last check, so anything new after a refresh can be marked NEW
 function roadBarHTML(items, opts){
-  const closed = items.filter(x => x.sev === "closed"), chains = items.filter(x => x.sev === "chains");
-  const title = closed.length && chains.length ? "Road closed and chain controls ahead" : closed.length ? "Road closed ahead" : "Chain control in effect ahead";
+  const closed = items.filter(x => x.sev === "closed"), chains = items.filter(x => x.sev === "chains"), bliz = items.filter(x => x.sev === "blizzard");
+  const parts = [closed.length && "road closed", bliz.length && "blizzard warning", chains.length && "chain controls"].filter(Boolean);
+  const joined = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length-1] : parts[0] || "";
+  const title = parts.length === 1 && chains.length ? "Chain control in effect ahead" : joined.charAt(0).toUpperCase() + joined.slice(1) + " ahead";
   const line = x => `<li>${opts.isNew(x) ? '<span class="rb-new">NEW</span> ' : ""}${x.txt} · mile ${x.mile.toFixed(0)}, ${fmtT(x.t, false)}</li>`;
-  const shown = [...closed, ...chains].slice(0, 3), more = items.length - shown.length;
+  const shown = [...closed.slice(0, bliz.length ? 2 : 3), ...bliz, ...chains].slice(0, 3), more = items.length - shown.length;
   let rr = "";
   if (closed.length) {
     const alt = rerouteFor(opts.here);
